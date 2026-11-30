@@ -612,14 +612,14 @@ def _parse1(s):
 def _parse2(job):
     """second pass: evidence, with the variables inherited from source()d / imported scripts.
     An Rmd's own YAML params are their defaults or any value (render(params = ...) elsewhere): scanned with the
-    defaults, with each param alone as *, and with all of them as *"""
+    defaults, with each param alone as *, and with all of them as *. Reads come from the defaults only."""
     s, v0, stmts, writers, own = job
     code, sl = read_code(s)[0], s.lower()
     scan = lambda v: generic_scan(code, v, stmts=stmts, writers=writers, code_in_strings=sl.endswith(rules.CODE_IN_STRINGS),
                                   shell=sl.endswith(rules.SHELL_SCRIPTS), snakemake=sl.endswith(rules.SNAKEMAKE_SCRIPTS))
     # ponytail: n + 2 scans for n params (11 in a real Rmd: +0.3 s, cached after); pairs only via the all-* scan
     gs = [scan({**v0, **{k: "*" for k in ks}}) for ks in [[]] + [[k] for k in own] + ([own] if len(own) > 1 else [])]
-    return [list(e) for e in sorted({tuple(e) for g in gs for e in g["ev"]})], sorted({n for g in gs for n in g["names"]})
+    return [list(e) for e in sorted({tuple(e) for i, g in enumerate(gs) for e in g["ev"] if not i or e[1] != "read"})], sorted({n for g in gs for n in g["names"]})
 
 def pmap(fn, items):
     """map over processes (parsing is CPU-bound); serial for a few items, or where processes are unavailable"""
