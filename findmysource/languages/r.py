@@ -23,3 +23,11 @@ CALLS = {
     **{n: "read 0" for n in "readRDS read_rds read_csv read.csv read.csv2 read.table read_tsv read_delim read.delim "
                             "read_excel fread load readLines read_xlsx read_parquet import source".split()},
 }
+EXAMPLES = [  # same format as the evidence examples
+    {"why": "a YAML param is its default or any value: another script may render the Rmd with other params",
+     "files": {"report.Rmd": "---\nparams:\n  out: results/default\n---\n```{r}\n"
+                             "write.csv(x, file.path(params$out, \"table.csv\"))\n```\n",
+               "run.R": 'rmarkdown::render("report.Rmd", params = list(out = "results/batch2"))\n',
+               "results/default/table.csv": "", "results/batch2/table.csv": ""},
+     "links": {"results/default/table.csv": "report.Rmd write", "results/batch2/table.csv": "report.Rmd write-glob"}},
+]
