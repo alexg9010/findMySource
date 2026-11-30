@@ -218,7 +218,8 @@ record how an output was made.
      `< in.txt` → **read**, with `$VAR` expanded.
    - Anything else is a weaker **mention**.
    - A call written inside a string (`'saveRDS(x, "a.rds")'`) is text, not code, except in shell scripts,
-     which run code from strings (`Rscript -e "..."`).
+     Julia and MATLAB, where calls in strings count. Shell scripts run code from strings (`Rscript -e "..."`),
+     Julia runs `$(...)` inside strings, and MATLAB uses `'` as a transpose operator.
 3. **Resolve paths.**
    - Relative paths are tried against the script's folder and the project root.
    - Symlinks and aliases are resolved, so that `results/x.rds` and `/data/…/x.rds` count as the same file.
