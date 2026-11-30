@@ -43,6 +43,20 @@ def test_rerun_uses_the_cache():
     assert "(1 read, 3 from cache)" in err and "outputs matched" in err, err  # only the edited script is re-read
 
 
+def test_a_changed_language_module_clears_the_cache():
+    d = os.path.join(tempfile.mkdtemp(), "rp")
+    shutil.copytree(os.path.join(REPO, "examples", "r-project"), d)
+    run = lambda: subprocess.run([sys.executable, "-m", "findmysource"], cwd=d, capture_output=True, text=True,
+                                 env={**os.environ, "PYTHONPATH": REPO}).stderr
+    run()
+    mod = os.path.join(REPO, "findmysource", "languages", "r.py")
+    st = os.stat(mod)
+    try:
+        os.utime(mod, (st.st_atime, st.st_mtime + 10))  # as if a call was added to the R module
+        assert "(4 read, 0 from cache)" in run()
+    finally: os.utime(mod, (st.st_atime, st.st_mtime))
+
+
 
 def test_serve_from_a_subfolder():
     d = os.path.join(tempfile.mkdtemp(), "rp")
@@ -62,5 +76,6 @@ def test_serve_from_a_subfolder():
 if __name__ == "__main__":
     test_cli()
     test_rerun_uses_the_cache()
+    test_a_changed_language_module_clears_the_cache()
     test_serve_from_a_subfolder()
     print("ok")

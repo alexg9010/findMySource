@@ -28,7 +28,7 @@ Config keys (JSON, all optional): scripts, outputs, exclude, aliases, extensions
 import argparse, bisect, csv, datetime, fnmatch, hashlib, json, os, re, shlex, subprocess, sys, time
 from collections import Counter, defaultdict
 
-from . import __version__, rules
+from . import __version__, languages, rules
 from .rules import RANK, SCRIPT_EXT, STALE_SECONDS
 
 WRITE, READ, FILE_KEYS = rules.R_WRITE, rules.R_READ, rules.R_FILE_ARGS
@@ -675,7 +675,8 @@ def scan(a):
     # cache in the report folder: the parse of every script (keyed by its mtime and size) and a fingerprint of the
     # whole scan. Thrown away when fms itself changes.
     cache_path = os.path.join(out, "cache.json")
-    tool = [__version__, os.path.getmtime(__file__), os.path.getmtime(rules.__file__), os.path.getmtime(tpl_path)]
+    tool = [__version__, os.path.getmtime(__file__), os.path.getmtime(rules.__file__), os.path.getmtime(tpl_path),
+            *(os.path.getmtime(m.__file__) for m in (languages, *languages.LANGUAGES))]
     try:
         old = json.load(open(cache_path))
         if old.get("tool") != tool: old = {}
