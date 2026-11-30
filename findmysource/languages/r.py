@@ -36,8 +36,9 @@ EXAMPLES = [  # same format as the evidence examples
                "results/batch2/table.csv": ""},
      "links": {"results/batch2/table.csv": "report.Rmd write-glob"}},
     {"why": "only a document's own YAML params vary, not a params$ value set by a sourced script",
+     # write_report(): not an R fallback call (the fallback does not inherit variables from sourced scripts)
      "files": {"config.R": 'params$out <- "results/fixed"\n',
-               "report.R": 'source("config.R")\nwrite.csv(x, file.path(params$out, "table.csv"))\n',
+               "report.R": 'source("config.R")\nwrite_report(x, file.path(params$out, "table.csv"))\n',
                "results/fixed/table.csv": "", "results/other/table.csv": ""},
      "links": {"results/fixed/table.csv": "report.R write", "results/other/table.csv": ""}},
 ]
