@@ -35,6 +35,12 @@ EXAMPLES = [  # same format as the evidence examples
                              "write.csv(x, file.path(params$out, params$name))\n```\n",
                "results/batch2/table.csv": ""},
      "links": {"results/batch2/table.csv": "report.Rmd write-glob"}},
+    {"why": "a read with a param as * is no evidence: it does not make the Rmd a reader of every match",
+     "files": {"report.Rmd": "---\nparams:\n  id: seed\n---\n```{r}\n"
+                             "x <- read.csv(file.path(\"results\", paste0(params$id, \".csv\")))\n"
+                             "plot_final(x, \"results/final.csv\")\n```\n",
+               "results/seed.csv": "", "results/final.csv": ""},
+     "links": {"results/seed.csv": "", "results/final.csv": "report.Rmd mention"}},
     {"why": "only a document's own YAML params vary, not a params$ value set by a sourced script",
      # write_report(): not an R fallback call (the fallback does not inherit variables from sourced scripts)
      "files": {"config.R": 'params$out <- "results/fixed"\n',
