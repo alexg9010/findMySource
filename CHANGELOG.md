@@ -7,6 +7,8 @@ a patch bump (0.x.y) covers everything else, new features included.
 
 ## Unreleased
 
+- An R Markdown or Quarto file's YAML `params` count as their default and as any value, so outputs of a render
+  with other params (`render(..., params = list(...))`) are still linked to it, as a wildcard match.
 - Shell command lines (shell scripts, Snakemake `shell:`, Makefiles): redirections (`> out.txt`), output flags
   (`curl -o`, `wget -O`, `--output=`) and `tee` are writes, `< in.txt` a read, and `$VAR` is expanded.
 - Snakemake: files in a rule's `output:`, `log:` and `benchmark:` are writes and `input:` files reads, also over

@@ -610,12 +610,15 @@ def _parse1(s):
             "lang": parse_script(src, params, code_in_strings=s.lower().endswith(rules.CODE_IN_STRINGS))}
 
 def _parse2(job):
-    """second pass: evidence, with the variables inherited from source()d / imported scripts"""
+    """second pass: evidence, with the variables inherited from source()d / imported scripts.
+    An Rmd's YAML params are their defaults or any value (render(params = ...) elsewhere): scanned both ways"""
     s, v0, stmts, writers = job
-    g = generic_scan(read_code(s)[0], v0, stmts=stmts, writers=writers,
-                     code_in_strings=s.lower().endswith(rules.CODE_IN_STRINGS), shell=s.lower().endswith(rules.SHELL_SCRIPTS),
-                     snakemake=s.lower().endswith(rules.SNAKEMAKE_SCRIPTS))
-    return [list(e) for e in g["ev"]], sorted(g["names"])
+    code, sl = read_code(s)[0], s.lower()
+    scan = lambda v: generic_scan(code, v, stmts=stmts, writers=writers, code_in_strings=sl.endswith(rules.CODE_IN_STRINGS),
+                                  shell=sl.endswith(rules.SHELL_SCRIPTS), snakemake=sl.endswith(rules.SNAKEMAKE_SCRIPTS))
+    gs = [scan(v0)] + ([scan({k: "*" if k.startswith("params$") else x for k, x in v0.items()})]
+                       if any(k.startswith("params$") for k in v0) else [])
+    return [list(e) for e in sorted({tuple(e) for g in gs for e in g["ev"]})], sorted({n for g in gs for n in g["names"]})
 
 def pmap(fn, items):
     """map over processes (parsing is CPU-bound); serial for a few items, or where processes are unavailable"""
