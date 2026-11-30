@@ -6,9 +6,9 @@ sys.path.insert(0, os.path.join(REPO, "examples"))
 import set_dates
 
 
-def fms(cwd, *args):
+def fms(cwd, *args, input=None):
     p = subprocess.run([sys.executable, "-m", "findmysource", *args], cwd=cwd, capture_output=True, text=True,
-                       env={**os.environ, "PYTHONPATH": REPO})
+                       input=input, env={**os.environ, "PYTHONPATH": REPO})
     return p.returncode, p.stdout
 
 
@@ -27,8 +27,32 @@ def test_cli():
     assert code == 1 and "figures/qc/pca.png" in out, out          # stale -> exit 1
     code, out = fms(d, "results")
     assert code == 0 and "nothing possibly stale" in out, out
+    assert "results/model.rds  <- scripts/02_model.Rmd" in out, out   # then every output under it
+    code, out = fms(d, "figures")
+    assert code == 1 and "figures/qc/pca.png  <- scripts/03_figures.R ⚠" in out, out
     code, out = fms(d, "scripts/02_model.Rmd")
     assert "results/model.rds" in out and "results/clean.rds" in out, out
+
+
+def test_complete():
+    sys.path.insert(0, REPO)
+    from findmysource.cli import complete
+    c = {"figures/qc/pca.png", "figures/umap.pdf", "scripts/a.R"}
+    assert complete(c, "fig") == ["figures/"]
+    assert complete(c, "figures/") == ["figures/qc/", "figures/umap.pdf"]
+    assert complete(c, "figures/qc/") == ["figures/qc/pca.png"]
+    assert complete(c, "x") == []
+
+
+def test_interactive():
+    d = os.path.join(tempfile.mkdtemp(), "rp")
+    shutil.copytree(os.path.join(REPO, "examples", "r-project"), d)
+    set_dates.main(d)
+    code, out = fms(d, "-i", input="figures/qc/pca.png\nnope.txt\n")  # ends at EOF
+    assert code == 0 and "possibly stale outputs under ./" in out, out  # starts with what is stale here
+    assert "<- scripts/03_figures.R" in out and "nope.txt: no such file or folder" in out, out
+    code, out = fms(d, "-i", input="q\nfigures/qc/pca.png\n")
+    assert code == 0 and "upstream:" not in out, out                     # q quits
 
 
 def test_rerun_uses_the_cache():
