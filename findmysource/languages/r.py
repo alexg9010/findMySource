@@ -30,4 +30,14 @@ EXAMPLES = [  # same format as the evidence examples
                "run.R": 'rmarkdown::render("report.Rmd", params = list(out = "results/batch2"))\n',
                "results/default/table.csv": "", "results/batch2/table.csv": ""},
      "links": {"results/default/table.csv": "report.Rmd write", "results/batch2/table.csv": "report.Rmd write-glob"}},
+    {"why": "a render may change one param and keep the others",
+     "files": {"report.Rmd": "---\nparams:\n  out: results/default\n  name: table.csv\n---\n```{r}\n"
+                             "write.csv(x, file.path(params$out, params$name))\n```\n",
+               "results/batch2/table.csv": ""},
+     "links": {"results/batch2/table.csv": "report.Rmd write-glob"}},
+    {"why": "only a document's own YAML params vary, not a params$ value set by a sourced script",
+     "files": {"config.R": 'params$out <- "results/fixed"\n',
+               "report.R": 'source("config.R")\nwrite.csv(x, file.path(params$out, "table.csv"))\n',
+               "results/fixed/table.csv": "", "results/other/table.csv": ""},
+     "links": {"results/fixed/table.csv": "report.R write", "results/other/table.csv": ""}},
 ]
