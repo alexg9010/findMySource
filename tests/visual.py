@@ -102,6 +102,26 @@ def main():
                         if ungrouped < grouped:
                             problems.append("flow: ungrouping folders reduced the number of boxes")
                         snap(page, "flow-ungrouped")
+                        page.check("#fold")
+                        # an edge goes right in the left-to-right map exactly when it goes down top to bottom
+                        # (back edges of cycles go left / up in both)
+                        ahead = lambda i: page.eval_on_selector_all("#fsvg .ed", f"""ps => ps.map(p => {{
+                            const n = p.getAttribute('d').match(/-?[\\d.]+/g).map(Number);
+                            return n[n.length - 2 + {i}] > n[{i}]; }})""")  # per edge, in data-i order
+                        right = ahead(0)
+                        page.check("#vert")
+                        if boxes.count() != grouped:
+                            problems.append(f"flow: top to bottom shows {boxes.count()} boxes, not {grouped}")
+                        down = ahead(1)
+                        turned = sum(r != d for r, d in zip(right, down)) + abs(len(right) - len(down))
+                        if turned:
+                            problems.append(f"flow: {turned} edges go right in one layout but not down in the other")
+                        print(f"flow top to bottom: {boxes.count()} boxes, {sum(down)} edges going down")
+                        snap(page, "flow-vertical")
+                        page.reload()  # the choice is remembered for this viewer
+                        if not page.is_checked("#vert") or page.inner_text("#dir") != "Top → bottom":
+                            problems.append("flow: top to bottom is not remembered after a reload")
+                        page.uncheck("#vert")
                 if tab == "timeline":  # no two outputs of one script may share a spot, or one of them cannot be clicked
                     spots = page.eval_on_selector_all("#tsvg circle", "cs => cs.map(c => [+c.getAttribute('cy'), +c.getAttribute('cx'), +c.getAttribute('r')])")
                     for (y1, x1, r1), (y2, x2, r2) in zip(sorted(spots), sorted(spots)[1:]):

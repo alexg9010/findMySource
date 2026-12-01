@@ -1071,21 +1071,25 @@ def query(a):
         trace(rel, "  ", set(), 0)
         return 0
 
-    if os.path.isdir(target):  # a folder: what is possibly stale under it
+    if os.path.isdir(target):  # a folder: what is possibly stale under it, then every output with its script
         pre = () if rel == "." else (rel.rstrip("/") + "/", real + "/")
         rows = [r for o, r in M.items() if not pre or o.startswith(pre)]
         bad = [r for r in rows if r["stale_days"]]
         if not bad:
             print(f"nothing possibly stale under {rel}/ ({sum(bool(srcs(r)) for r in rows)} of {len(rows)} outputs traced)")
-            return 0
-        print(f"{len(bad)} possibly stale outputs under {rel}/ (script edited after the output was written):")
-        by = defaultdict(list)
-        for r in bad: by[srcs(r)[0]].append(r)
-        for s, rs in sorted(by.items()):
-            print(f"\n{s}  (last change {rs[0]['source_modified'].split(';')[0]})")
-            for r in sorted(rs, key=lambda r: -float(r["stale_days"])):
-                print(f"  {float(r['stale_days']):7.1f} d  {r['output']}")
-        return 1
+        else:
+            print(f"{len(bad)} possibly stale outputs under {rel}/ (script edited after the output was written):")
+            by = defaultdict(list)
+            for r in bad: by[srcs(r)[0]].append(r)
+            for s, rs in sorted(by.items()):
+                print(f"\n{s}  (last change {rs[0]['source_modified'].split(';')[0]})")
+                for r in sorted(rs, key=lambda r: -float(r["stale_days"])):
+                    print(f"  {float(r['stale_days']):7.1f} d  {r['output']}")
+        if rows: print(f"\n{len(rows)} outputs under {rel}/:")
+        for r in sorted(rows, key=lambda r: r["output"])[:100]:  # ponytail: cut at 100, the report has the rest
+            print(f"  {r['output']}  " + (f"<- {', '.join(srcs(r))}{' ⚠' if r['stale_days'] else ''}" if srcs(r) else "(unmatched)"))
+        if len(rows) > 100: print(f"  + {len(rows) - 100} more (see the Table in the report)")
+        return 1 if bad else 0
 
     if rel in scripts or os.path.exists(target):  # a script (or a file the scan did not see)
         writes = sorted(o for o, r in M.items() if rel in srcs(r))
@@ -1101,6 +1105,110 @@ def query(a):
         print(f"  reads {len(reads)}:" + "".join(f"\n    {x}" for x in reads))
         return 0
     print(f"{a.path}: no such file or folder"); return 2
+
+
+def complete(cands, text):
+    """tab completion: the next path segment of each candidate starting with text (figures/ before figures/qc/pca.png)"""
+    return sorted({c[:c.find("/", len(text)) + 1 or None] for c in cands if c.startswith(text)})
+
+
+def pick(items, preview, read, write, cols=100, rows=30):
+    """a small fzf: typing filters the items (each word a substring), up/down (or Ctrl-P/N) moves, Enter picks,
+    Esc quits; preview(item) is shown on the right. read() returns the next keys, write() draws. Returns the item."""
+    q, sel, cache, lw, buf = "", 0, {}, max(20, cols * 2 // 5), ""
+    pw = max(10, cols - lw - 3)  # preview width
+    while True:
+        hits = [x for x in items if all(w in x.lower() for w in q.lower().split())]
+        sel = max(0, min(sel, len(hits) - 1)); top = max(0, sel - (rows - 3))
+        cur = hits[sel] if hits else None
+        if cur is not None and cur not in cache:
+            cache[cur] = [l[i:i + pw] for l in preview(cur).splitlines() for i in range(0, max(len(l), 1), pw)]
+        left = [f"fms> {q}", f"  {len(hits)}/{len(items)}"] + [
+            ("\x1b[7m" if i == sel else "") + (("> " if i == sel else "  ") + x)[:lw].ljust(lw) + "\x1b[0m"
+            for i, x in enumerate(hits[top:top + rows - 2], top)]
+        right = cache.get(cur, [])
+        write("".join(f"\x1b[{r + 1};1H\x1b[2K" + (left[r] if r < len(left) else "") + f"\x1b[{r + 1};{lw + 2}H\x1b[2m│\x1b[0m "
+                      + (right[r] if r < len(right) else "") for r in range(rows)) + f"\x1b[1;{6 + len(q)}H")
+        buf = buf or read()
+        while re.fullmatch(r"\x1b\[[0-9;]*", buf):  # an escape sequence split over two reads; EOF ends it as Esc
+            more = read()
+            if not more: break
+            buf += more
+        k = re.match(r"\x1b\[[0-9;]*[A-Za-z~]|.|$", buf, re.S).group(); buf = buf[len(k):]  # one key of a chunk
+        if k in ("\r", "\n"): return cur
+        if k in ("", "\x1b", "\x03", "\x04"): return None  # EOF, Esc, Ctrl-C, Ctrl-D
+        if k in ("\x1b[A", "\x10"): sel -= 1
+        elif k in ("\x1b[B", "\x0e"): sel += 1
+        elif k in ("\x7f", "\x08"): q, sel = q[:-1], 0
+        elif k == "\x15": q, sel = "", 0  # Ctrl-U
+        elif k.isprintable(): q, sel = q + k, 0
+
+
+def candidates(out, root, here="."):
+    """the paths fms -i offers, relative to here: every output, every scanned script (also one that only reads)
+    and the folders they are in"""
+    with open(os.path.join(out, "manifest.tsv")) as fh:
+        rows = list(csv.DictReader(fh, delimiter="\t"))
+    try: scripts = list(json.load(open(os.path.join(out, "cache.json"))).get("scripts", {}))
+    except (OSError, ValueError): scripts = []
+    cands = {os.path.relpath(os.path.join(root, x), here) for x in
+             [r["output"] for r in rows] + [x for r in rows for x in r["sources"].split(";")] + scripts if x}
+    for c in list(cands):  # and the folders they are in
+        while os.path.dirname(c) not in ("", c, os.sep): c = os.path.dirname(c); cands.add(c + "/")
+    return sorted(cands)
+
+
+def interactive(a):
+    """fms -i: pick the outputs, scripts and folders of the last scan, with the fms answer as preview: in fzf if it
+    is installed, else in pick(). Without a terminal, and on Windows (no termios), ask about one path after
+    another, with tab completion where there is readline, starting with what is possibly stale here."""
+    import contextlib, io, shutil
+    try: import termios, tty
+    except ImportError: termios = None
+    fzf = shutil.which("fzf") if sys.stdin.isatty() else None
+    picker = fzf or (sys.stdin.isatty() and sys.stdout.isatty() and termios)
+    # each question gets its own copy: query() sets out to the absolute report folder, which would make the
+    # next find_root() take the current folder for the project
+    ask = lambda p: query(argparse.Namespace(**{**vars(a), "path": p}))
+    first = argparse.Namespace(**{**vars(a), "path": "."})
+    with contextlib.redirect_stdout(io.StringIO()) if picker else contextlib.ExitStack():
+        r = query(first)  # also scans first if there is no report yet
+    if isinstance(r, str): return r
+    cands = candidates(first.out, find_root(".", a.out))  # ponytail: paths fixed at start; rerun fms -i after a scan
+    if fzf:
+        me = " ".join(shlex.quote(x) for x in [sys.executable, "-m", "findmysource"] + (["--out", a.out] if a.out else []))
+        p = subprocess.run([fzf, "--prompt", "fms> ", "--preview", me + " {}", "--preview-window", "right:60%:wrap"],
+                           input="\n".join(["."] + cands), stdout=subprocess.PIPE, universal_newlines=True)
+        a.path = p.stdout.strip()
+    elif picker:
+        def preview(p):
+            with contextlib.redirect_stdout(io.StringIO()) as buf: r = ask(p)
+            return buf.getvalue() + (r if isinstance(r, str) else "")
+        fd, size, old = sys.stdin.fileno(), shutil.get_terminal_size(), termios.tcgetattr(sys.stdin.fileno())
+        draw = lambda s: (sys.stdout.write(s), sys.stdout.flush())
+        try:
+            tty.setraw(fd); draw("\x1b[?1049h")  # raw keys, alternate screen
+            a.path = pick(["."] + cands, preview, lambda: os.read(fd, 64).decode(errors="replace"), draw,
+                          size.columns, size.lines)
+        finally:
+            draw("\x1b[?1049l"); termios.tcsetattr(fd, termios.TCSADRAIN, old)
+    if picker:
+        if not a.path: return 0  # Esc
+        r = ask(a.path)  # the answer stays in the terminal
+        return r if isinstance(r, str) else 0
+    try:
+        import readline
+        readline.set_completer_delims("")  # one path per line, spaces included
+        readline.set_completer(lambda t, i: (complete(cands, t) + [None])[i])
+        readline.parse_and_bind("bind ^I rl_complete" if "libedit" in (readline.__doc__ or "") else "tab: complete")
+    except ImportError: pass
+    while True:
+        try: a.path = input("\nfms> ").strip()
+        except (EOFError, KeyboardInterrupt): print(); return 0
+        if a.path in ("q", "quit", "exit"): return 0
+        if a.path:
+            r = ask(a.path)
+            if isinstance(r, str): print(r)  # no project, no such file
 
 
 def serve(a):
@@ -1126,9 +1234,11 @@ def main():
     ap.add_argument("--out", help="report folder (default: .fms/ in the project, or ~/.cache/fms/ if not writable)")
     ap.add_argument("--serve", nargs="?", const=8000, type=int, metavar="PORT",
                     help="rescan, then serve the report at http://127.0.0.1:PORT/ (default 8000)")
+    ap.add_argument("-i", "--interactive", action="store_true", help="ask about one path after another, with tab completion")
     ap.add_argument("--version", action="version", version=__version__)
     a = ap.parse_args()
     if a.serve is not None: sys.exit(serve(a))
+    if a.interactive: sys.exit(interactive(a))
     if a.path: sys.exit(query(a))
     scan(a)
 

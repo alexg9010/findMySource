@@ -10,6 +10,12 @@ a patch bump (0.x.y) covers everything else, new features included.
 - R: a call of a function from the same script or a sourced helper is followed into the function with the
   call's arguments, so files written inside helper functions are linked to the script that calls them, not to the
   helper.
+- Flow: a *top to bottom* switch draws the pipeline steps as rows instead of columns. It suits pipelines with
+  many steps and few files per step; left to right stays the default. The choice is remembered per viewer.
+- `fms -i` lets you pick a scanned file, script or folder, with its `fms` answer as preview, in
+  [fzf](https://github.com/junegunn/fzf) if installed, else in a built-in picker. On Windows, and without a terminal,
+  it opens a prompt instead, with tab completion of the scanned paths where readline exists.
+- `fms <folder>` lists every output under the folder with its script, after the possibly stale ones.
 - An R Markdown or Quarto file's YAML `params` count as their default and as any value, so outputs of a render
   with other params (`render(..., params = list(...))`) are still linked to it, as a wildcard match.
 - A path mentioned with wildcards and nothing literal but its extensions (`*/*.txt.gz`) no longer links
