@@ -612,12 +612,16 @@ def _parse1(s):
             "lang": parse_script(src, params, code_in_strings=s.lower().endswith(rules.CODE_IN_STRINGS))}
 
 def _parse2(job):
-    """second pass: evidence, with the variables inherited from source()d / imported scripts"""
-    s, v0, stmts, writers = job
-    g = generic_scan(read_code(s)[0], v0, stmts=stmts, writers=writers,
-                     code_in_strings=s.lower().endswith(rules.CODE_IN_STRINGS), shell=s.lower().endswith(rules.SHELL_SCRIPTS),
-                     snakemake=s.lower().endswith(rules.SNAKEMAKE_SCRIPTS))
-    return [list(e) for e in g["ev"]], sorted(g["names"])
+    """second pass: evidence, with the variables inherited from source()d / imported scripts.
+    An Rmd's own YAML params are their defaults or any value (render(params = ...) elsewhere): scanned with the
+    defaults, with each param alone as *, and with all of them as *. Reads come from the defaults only."""
+    s, v0, stmts, writers, own = job
+    code, sl = read_code(s)[0], s.lower()
+    scan = lambda v: generic_scan(code, v, stmts=stmts, writers=writers, code_in_strings=sl.endswith(rules.CODE_IN_STRINGS),
+                                  shell=sl.endswith(rules.SHELL_SCRIPTS), snakemake=sl.endswith(rules.SNAKEMAKE_SCRIPTS))
+    # ponytail: n + 2 scans for n params (11 in a real Rmd: +0.3 s, cached after); pairs only via the all-* scan
+    gs = [scan({**v0, **{k: "*" for k in ks}}) for ks in [[]] + [[k] for k in own] + ([own] if len(own) > 1 else [])]
+    return [list(e) for e in sorted({tuple(e) for i, g in enumerate(gs) for e in g["ev"] if not i or e[1] != "read"})], sorted({n for g in gs for n in g["names"]})
 
 def pmap(fn, items):
     """map over processes (parsing is CPU-bound); serial for a few items, or where processes are unavailable"""
@@ -717,7 +721,7 @@ def scan(a):
         vh = hashlib.sha1(json.dumps([v0, writers], sort_keys=True).encode()).hexdigest()
         if c.get("vh") != vh: jobs.append((s, vh, v0))  # new script, or the variables it inherits changed
         info[s]["used"] = used
-    for (s, vh, _), (ev, names) in zip(jobs, pmap(_parse2, [(s, v0, parsed[s]["stmts"], writers) for s, _, v0 in jobs])):
+    for (s, vh, _), (ev, names) in zip(jobs, pmap(_parse2, [(s, v0, parsed[s]["stmts"], writers, sorted(parsed[s]["params"])) for s, _, v0 in jobs])):
         parsed[s].update(vh=vh, ev=ev, names=names)
     for s in scripts: info[s].update(ev=parsed[s]["ev"], names=parsed[s]["names"])
     print(f"parsed {len(scripts)} scripts ({len(todo)} read, {len(scripts) - len(todo)} from cache) in {took(t0)}", file=sys.stderr)

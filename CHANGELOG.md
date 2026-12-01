@@ -10,6 +10,8 @@ a patch bump (0.x.y) covers everything else, new features included.
 - When scripts compete for one file, a known R write function (`lang-write`) and a file in a knitted report's
   `_files/` folder (`chunk-folder`) now win over a wildcard write: measured on hand-checked outputs (#39), they were
   right more often.
+- An R Markdown or Quarto file's YAML `params` count as their default and as any value, so outputs of a render
+  with other params (`render(..., params = list(...))`) are still linked to it, as a wildcard match.
 - A path mentioned with wildcards and nothing literal but its extensions (`*/*.txt.gz`) no longer links
   every such file in the project to the script.
 - Shell command lines (shell scripts, Snakemake `shell:`, Makefiles): redirections (`> out.txt`), output flags

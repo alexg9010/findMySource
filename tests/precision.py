@@ -67,7 +67,7 @@ def main():
     for k, c in sorted(res.items(), key=lambda kc: -(kc[1]["y"] + kc[1]["n"])):
         n = c["y"] + c["n"]
         print(f"{k:14} {c['y']:5} {c['n']:5} {c['?']:3}  " + (f"{c['y'] / n:.0%}" if n else "-"))
-    if again: print(f"\nsources changed since labelling, check again: {len(again)}\n  " + "\n  ".join(again[:20]))
+    if again: print(f"\nsources changed since labelling, check again: {len(again)}\n  " + "\n  ".join(again))
 
 
 if __name__ == "__main__":
