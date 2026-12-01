@@ -55,6 +55,8 @@ def test_pick():
     assert run(["fig", "u", "\x7f", "\x7f", " pdf", "\r"]) == "figures/umap.pdf"  # backspace, two words
     assert run(["zzz", "\r"]) is None and run(["\x1b"]) is None        # no match, Esc
     assert run(["\x0e", "\x0e", "\x10", "\r"]) == "figures/"           # Ctrl-N, Ctrl-N, Ctrl-P
+    assert run(["fig\x1b[B\r"]) == "figures/qc/pca.png"                # one read with several keys
+    assert run(["fig", "\x1b[", "B", "\r"]) == "figures/qc/pca.png"    # an arrow key split over two reads
 
 
 def test_interactive():
@@ -66,6 +68,20 @@ def test_interactive():
     assert "<- scripts/03_figures.R" in out and "nope.txt: no such file or folder" in out, out
     code, out = fms(d, "-i", input="q\nfigures/qc/pca.png\n")
     assert code == 0 and "upstream:" not in out, out                     # q quits
+    code, out = fms(os.path.join(d, "figures"), "-i", input="qc/pca.png\nqc/pca.png\n")  # from a subfolder
+    assert out.count("<- scripts/03_figures.R") == 2, out                 # the project root stays the same
+
+
+def test_candidates_include_scripts_that_only_read():
+    sys.path.insert(0, REPO)
+    from findmysource.cli import candidates
+    d = tempfile.mkdtemp()
+    os.makedirs(os.path.join(d, "out"))
+    open(os.path.join(d, "make.R"), "w").write('saveRDS(x, "out/x.rds")\n')
+    open(os.path.join(d, "use.R"), "w").write('x <- readRDS("out/x.rds")\n')
+    open(os.path.join(d, "out", "x.rds"), "w").close()
+    fms(d)
+    assert {"make.R", "use.R", "out/", "out/x.rds"} <= set(candidates(os.path.join(d, ".fms"), d, d)), candidates(os.path.join(d, ".fms"), d, d)
 
 
 def test_rerun_uses_the_cache():
