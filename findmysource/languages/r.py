@@ -47,4 +47,19 @@ EXAMPLES = [  # same format as the evidence examples
                "report.R": 'source("config.R")\nwrite_report(x, file.path(params$out, "table.csv"))\n',
                "results/fixed/table.csv": "", "results/other/table.csv": ""},
      "links": {"results/fixed/table.csv": "report.R write", "results/other/table.csv": ""}},
+    {"why": "a function from a sourced script writes where its caller says: the caller made the files",
+     "files": {"helpers.R": 'run_overlap <- function(panel, prefix, out_dir = "results/overlap") {\n'
+                            '  pdf(file.path(out_dir, paste0(prefix, "_plots.pdf")))\n  dev.off()\n'
+                            '  saveRDS(panel, file.path(out_dir, paste0(prefix, ".RDS")))\n}\n',
+               "analysis.R": 'source("helpers.R")\nrun_overlap(a, "batch1")\nrun_overlap(b, prefix = "batch2")\n',
+               "results/overlap/batch1_plots.pdf": "", "results/overlap/batch1.RDS": "",
+               "results/overlap/batch2_plots.pdf": ""},
+     "links": {"results/overlap/batch1_plots.pdf": "analysis.R lang-write", "results/overlap/batch1.RDS": "analysis.R write",
+               "results/overlap/batch2_plots.pdf": "analysis.R lang-write"}},
+    {"why": "... also when that function writes through another function of the helper",
+     "files": {"helpers.R": 'run_all <- function(x, out_dir, prefix) {\n  emit(x, file.path(out_dir, paste0(prefix, ".RDS")))\n}\n'
+                            'emit <- function(obj, path) {\n  saveRDS(obj, path)\n}\n',
+               "analysis.R": 'source("helpers.R")\nrun_all(a, "results", "batch1")\n',
+               "results/batch1.RDS": ""},
+     "links": {"results/batch1.RDS": "analysis.R write"}},
 ]
