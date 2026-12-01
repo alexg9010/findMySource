@@ -458,7 +458,8 @@ def parse_script(code, params=None, code_in_strings=False, multiline=False):
     """-> dict(writes=[pattern], reads=[pattern], sources=[pattern]).
     Assignments and calls are processed in file order, so a reassigned outdir resolves correctly.
     code_in_strings: as in generic_scan, calls inside string literals count too."""
-    code = re.sub(r"(?m)^\s*#.*$", "", code)
+    code = (ML_LEX.sub(lambda m: "" if m.group()[0] == "#" else m.group(), code) if multiline  # a # inside a string stays
+            else re.sub(r"(?m)^\s*#.*$", "", code))
     v = dict(params or {})
     out = {"writes": [], "reads": [], "sources": []}
     events = [(m.start(), 0, m) for m in ASG_RE.finditer(code)] + [(m.start(), 1, m) for m in CALL_RE.finditer(code if code_in_strings else (QUOTED_ML if multiline else QUOTED).sub(blank, code))]
