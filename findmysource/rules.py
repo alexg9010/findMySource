@@ -147,6 +147,8 @@ R_FILE_ARGS = L.r.FILE_ARGS
 # ---------- linking: evidence that a script made a file, strongest first ----------
 # Only the strongest kind found for an output is reported; ties keep every script with that kind.
 # "files": a tiny project; "links": output -> "script label" expected in the manifest ("" = no source).
+# The order follows measured precision (tests/precision.py, #39): in 124 hand-checked outputs of two real projects
+# write, stem-rule, lang-write and chunk-folder were always right, write-glob in 10 of 14, the rest less often.
 EVIDENCE = [
     {"label": "write", "strength": "strong", "meaning": "writes to exactly this path",
      "example": {"files": {"a.R": 'saveRDS(x, "out/x.rds")\n', "out/x.rds": ""},
@@ -159,19 +161,11 @@ EVIDENCE = [
      "meaning": 'passes this file name to a writing function, e.g. `save_table(df, "de_table")`',
      "example": {"files": {"a.R": 'save_table(df, "de_table")\n', "out/de_table.tsv": "", "out/de.tsv": ""},
                  "links": {"out/de_table.tsv": "a.R name", "out/de.tsv": ""}}},
-    {"label": "write-glob", "strength": "medium", "meaning": "writes to a path that matches only through wildcards",
-     "example": {"files": {"a.py": 'for g in genes:\n    plt.savefig(f"figs/{g}.png")\n', "figs/GATA4.png": "",
-                           "figs/notes.txt": ""},
-                 "links": {"figs/GATA4.png": "a.py write-glob", "figs/notes.txt": ""}}},
     {"label": "lang-write", "strength": "medium",
      "meaning": "language-specific fallback, currently R: a known write function without a write verb in its "
                 "name, such as `pdf()` and `png()`",
      "example": {"files": {"a.R": 'pdf("figs/volcano.pdf")\n', "figs/volcano.pdf": ""},
                  "links": {"figs/volcano.pdf": "a.R lang-write"}}},
-    {"label": "lang-glob", "strength": "medium",
-     "meaning": "R fallback: a known write function such as `png()`, matched through wildcards",
-     "example": {"files": {"a.R": 'for (g in genes) png(paste0("figs/", g, ".png"))\n', "figs/MYH6.png": ""},
-                 "links": {"figs/MYH6.png": "a.R lang-glob"}}},
     {"label": "chunk-folder", "strength": "medium",
      "meaning": "in `analysis_files/` next to `analysis.Rmd` / `.qmd` / `.ipynb`, where knitr and Quarto put chunk "
                 "figures",
@@ -179,6 +173,14 @@ EVIDENCE = [
                            "other_files/p-1.png": ""},
                  "links": {"analysis_files/figure-html/p-1.png": "analysis.Rmd chunk-folder",
                            "other_files/p-1.png": ""}}},
+    {"label": "write-glob", "strength": "medium", "meaning": "writes to a path that matches only through wildcards",
+     "example": {"files": {"a.py": 'for g in genes:\n    plt.savefig(f"figs/{g}.png")\n', "figs/GATA4.png": "",
+                           "figs/notes.txt": ""},
+                 "links": {"figs/GATA4.png": "a.py write-glob", "figs/notes.txt": ""}}},
+    {"label": "lang-glob", "strength": "medium",
+     "meaning": "R fallback: a known write function such as `png()`, matched through wildcards",
+     "example": {"files": {"a.R": 'for (g in genes) png(paste0("figs/", g, ".png"))\n', "figs/MYH6.png": ""},
+                 "links": {"figs/MYH6.png": "a.R lang-glob"}}},
     {"label": "mention", "strength": "weak",
      "meaning": "the path appears in the script, but no read or write was recognised",
      "example": {"files": {"a.R": 'plot_volcano(res, "figs/volcano.pdf")\n', "figs/volcano.pdf": ""},
@@ -197,6 +199,12 @@ RANK = {e["label"]: i for i, e in enumerate(EVIDENCE)}
 # A script that reads a file is not its source just because it also names it: its weaker evidence is dropped.
 DROPPED_FOR_READERS = ("mention", "name", "chunk-folder")
 ARBITRATION_EXAMPLES = [  # same format as the evidence examples
+    {"why": "a file in an Rmd's _files folder: the knitted Rmd beats a wildcard write elsewhere (measured in #39: "
+            "chunk-folder was right in 20 of 20 checked outputs, write-glob in 10 of 14)",
+     "files": {"analysis.Rmd": "```{r p}\nplot(1)\n```\n",
+               "plots.R": 'ggsave(file.path(out, "figure-html", paste0(name, ".png")))\n',
+               "analysis_files/figure-html/p-1.png": ""},
+     "links": {"analysis_files/figure-html/p-1.png": "analysis.Rmd chunk-folder"}},
     {"why": "explicit evidence from another script beats a guess from the folder name",
      "files": {"analysis.Rmd": "```{r}\nx <- 1\n```\n", "plot.R": 'ggsave("analysis_files/p.png")\n',
                "analysis_files/p.png": ""},
