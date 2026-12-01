@@ -9,6 +9,9 @@ a patch bump (0.x.y) covers everything else, new features included.
 
 - R strings that span lines no longer break the rest of the script: their closing quote was paired with the next
   quote, which could hide later calls or merge the rest of the file into one statement.
+- When scripts compete for one file, a known R write function (`lang-write`) and a file in a knitted report's
+  `_files/` folder (`chunk-folder`) now win over a wildcard write: measured on hand-checked outputs (#39), they were
+  right more often.
 - Flow: a *top to bottom* switch draws the pipeline steps as rows instead of columns. It suits pipelines with
   many steps and few files per step; left to right stays the default. The choice is remembered per viewer.
 - `fms -i` lets you pick a scanned file, script or folder, with its `fms` answer as preview, in
