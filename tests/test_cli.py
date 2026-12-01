@@ -57,6 +57,7 @@ def test_pick():
     assert run(["\x0e", "\x0e", "\x10", "\r"]) == "figures/"           # Ctrl-N, Ctrl-N, Ctrl-P
     assert run(["fig\x1b[B\r"]) == "figures/qc/pca.png"                # one read with several keys
     assert run(["fig", "\x1b[", "B", "\r"]) == "figures/qc/pca.png"    # an arrow key split over two reads
+    assert run(["\x1b[", ""]) is None                                   # EOF inside an escape sequence: quit
 
 
 def test_interactive():

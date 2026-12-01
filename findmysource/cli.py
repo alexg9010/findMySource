@@ -1062,7 +1062,10 @@ def pick(items, preview, read, write, cols=100, rows=30):
         write("".join(f"\x1b[{r + 1};1H\x1b[2K" + (left[r] if r < len(left) else "") + f"\x1b[{r + 1};{lw + 2}H\x1b[2m│\x1b[0m "
                       + (right[r] if r < len(right) else "") for r in range(rows)) + f"\x1b[1;{6 + len(q)}H")
         buf = buf or read()
-        while re.fullmatch(r"\x1b\[[0-9;]*", buf): buf += read()  # an escape sequence split over two reads
+        while re.fullmatch(r"\x1b\[[0-9;]*", buf):  # an escape sequence split over two reads; EOF ends it as Esc
+            more = read()
+            if not more: break
+            buf += more
         k = re.match(r"\x1b\[[0-9;]*[A-Za-z~]|.|$", buf, re.S).group(); buf = buf[len(k):]  # one key of a chunk
         if k in ("\r", "\n"): return cur
         if k in ("", "\x1b", "\x03", "\x04"): return None  # EOF, Esc, Ctrl-C, Ctrl-D
