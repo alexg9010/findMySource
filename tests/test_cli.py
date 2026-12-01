@@ -69,7 +69,7 @@ def test_interactive():
     code, out = fms(d, "-i", input="q\nfigures/qc/pca.png\n")
     assert code == 0 and "upstream:" not in out, out                     # q quits
     code, out = fms(os.path.join(d, "figures"), "-i", input="qc/pca.png\nqc/pca.png\n")  # from a subfolder
-    assert out.count("<- scripts/03_figures.R") == 2, out                 # the project root stays the same
+    assert out.count("<- scripts/03_figures.R  (write") == 2, out         # the project root stays the same
 
 
 def test_candidates_include_scripts_that_only_read():

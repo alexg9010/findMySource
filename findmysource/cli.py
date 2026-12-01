@@ -1047,7 +1047,7 @@ def complete(cands, text):
 def pick(items, preview, read, write, cols=100, rows=30):
     """a small fzf: typing filters the items (each word a substring), up/down (or Ctrl-P/N) moves, Enter picks,
     Esc quits; preview(item) is shown on the right. read() returns the next keys, write() draws. Returns the item."""
-    q, sel, cache, lw = "", 0, {}, max(20, cols * 2 // 5)
+    q, sel, cache, lw, buf = "", 0, {}, max(20, cols * 2 // 5), ""
     pw = max(10, cols - lw - 3)  # preview width
     while True:
         hits = [x for x in items if all(w in x.lower() for w in q.lower().split())]
@@ -1061,7 +1061,9 @@ def pick(items, preview, read, write, cols=100, rows=30):
         right = cache.get(cur, [])
         write("".join(f"\x1b[{r + 1};1H\x1b[2K" + (left[r] if r < len(left) else "") + f"\x1b[{r + 1};{lw + 2}H\x1b[2m│\x1b[0m "
                       + (right[r] if r < len(right) else "") for r in range(rows)) + f"\x1b[1;{6 + len(q)}H")
-        k = read()
+        buf = buf or read()
+        while re.fullmatch(r"\x1b\[[0-9;]*", buf): buf += read()  # an escape sequence split over two reads
+        k = re.match(r"\x1b\[[0-9;]*[A-Za-z~]|.|$", buf, re.S).group(); buf = buf[len(k):]  # one key of a chunk
         if k in ("\r", "\n"): return cur
         if k in ("", "\x1b", "\x03", "\x04"): return None  # EOF, Esc, Ctrl-C, Ctrl-D
         if k in ("\x1b[A", "\x10"): sel -= 1
@@ -1071,6 +1073,20 @@ def pick(items, preview, read, write, cols=100, rows=30):
         elif k.isprintable(): q, sel = q + k, 0
 
 
+def candidates(out, root, here="."):
+    """the paths fms -i offers, relative to here: every output, every scanned script (also one that only reads)
+    and the folders they are in"""
+    with open(os.path.join(out, "manifest.tsv")) as fh:
+        rows = list(csv.DictReader(fh, delimiter="\t"))
+    try: scripts = list(json.load(open(os.path.join(out, "cache.json"))).get("scripts", {}))
+    except (OSError, ValueError): scripts = []
+    cands = {os.path.relpath(os.path.join(root, x), here) for x in
+             [r["output"] for r in rows] + [x for r in rows for x in r["sources"].split(";")] + scripts if x}
+    for c in list(cands):  # and the folders they are in
+        while os.path.dirname(c) not in ("", c, os.sep): c = os.path.dirname(c); cands.add(c + "/")
+    return sorted(cands)
+
+
 def interactive(a):
     """fms -i: pick the outputs, scripts and folders of the last scan, with the fms answer as preview: in fzf if it
     is installed, else in pick(). Without a terminal, and on Windows (no termios), ask about one path after
@@ -1078,44 +1094,40 @@ def interactive(a):
     import contextlib, io, shutil
     try: import termios, tty
     except ImportError: termios = None
-    root = find_root(".", a.out)
     fzf = shutil.which("fzf") if sys.stdin.isatty() else None
     picker = fzf or (sys.stdin.isatty() and sys.stdout.isatty() and termios)
-    a.path = "."
+    # each question gets its own copy: query() sets out to the absolute report folder, which would make the
+    # next find_root() take the current folder for the project
+    ask = lambda p: query(argparse.Namespace(**{**vars(a), "path": p}))
+    first = argparse.Namespace(**{**vars(a), "path": "."})
     with contextlib.redirect_stdout(io.StringIO()) if picker else contextlib.ExitStack():
-        r = query(a)  # also scans first if there is no report yet
+        r = query(first)  # also scans first if there is no report yet
     if isinstance(r, str): return r
-    with open(os.path.join(a.out, "manifest.tsv")) as fh:
-        rows = list(csv.DictReader(fh, delimiter="\t"))
-    # ponytail: paths fixed at start; rerun fms -i after a scan
-    cands = {os.path.relpath(os.path.join(root, x)) for r in rows for x in [r["output"]] + r["sources"].split(";") if x}
-    for c in list(cands):  # and the folders they are in
-        while os.path.dirname(c) not in ("", c, os.sep): c = os.path.dirname(c); cands.add(c + "/")
+    cands = candidates(first.out, find_root(".", a.out))  # ponytail: paths fixed at start; rerun fms -i after a scan
     if fzf:
-        me = " ".join(shlex.quote(x) for x in [sys.executable, "-m", "findmysource", "--out", a.out])
+        me = " ".join(shlex.quote(x) for x in [sys.executable, "-m", "findmysource"] + (["--out", a.out] if a.out else []))
         p = subprocess.run([fzf, "--prompt", "fms> ", "--preview", me + " {}", "--preview-window", "right:60%:wrap"],
-                           input="\n".join(["."] + sorted(cands)), stdout=subprocess.PIPE, universal_newlines=True)
+                           input="\n".join(["."] + cands), stdout=subprocess.PIPE, universal_newlines=True)
         a.path = p.stdout.strip()
     elif picker:
         def preview(p):
-            a.path = p
-            with contextlib.redirect_stdout(io.StringIO()) as buf: r = query(a)
+            with contextlib.redirect_stdout(io.StringIO()) as buf: r = ask(p)
             return buf.getvalue() + (r if isinstance(r, str) else "")
         fd, size, old = sys.stdin.fileno(), shutil.get_terminal_size(), termios.tcgetattr(sys.stdin.fileno())
         draw = lambda s: (sys.stdout.write(s), sys.stdout.flush())
         try:
             tty.setraw(fd); draw("\x1b[?1049h")  # raw keys, alternate screen
-            a.path = pick(["."] + sorted(cands), preview, lambda: os.read(fd, 64).decode(errors="replace"), draw,
+            a.path = pick(["."] + cands, preview, lambda: os.read(fd, 64).decode(errors="replace"), draw,
                           size.columns, size.lines)
         finally:
             draw("\x1b[?1049l"); termios.tcsetattr(fd, termios.TCSADRAIN, old)
     if picker:
         if not a.path: return 0  # Esc
-        r = query(a)  # the answer stays in the terminal
+        r = ask(a.path)  # the answer stays in the terminal
         return r if isinstance(r, str) else 0
     try:
         import readline
-        readline.set_completer_delims(" \t\n")
+        readline.set_completer_delims("")  # one path per line, spaces included
         readline.set_completer(lambda t, i: (complete(cands, t) + [None])[i])
         readline.parse_and_bind("bind ^I rl_complete" if "libedit" in (readline.__doc__ or "") else "tab: complete")
     except ImportError: pass
@@ -1124,7 +1136,7 @@ def interactive(a):
         except (EOFError, KeyboardInterrupt): print(); return 0
         if a.path in ("q", "quit", "exit"): return 0
         if a.path:
-            r = query(a)
+            r = ask(a.path)
             if isinstance(r, str): print(r)  # no project, no such file
 
 
