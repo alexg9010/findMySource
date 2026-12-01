@@ -342,6 +342,7 @@ def functions(stmts):
         args, end = split_call(stmts[i - 1], m.end())
         params = [[k.strip(), d.strip() if eq else None] for a in args for k, eq, d in [a.partition("=")]]
         rest, body = stmts[i - 1][end + 1:].strip(), []
+        if not rest and i < len(stmts) and stmts[i].startswith("{"): rest = stmts[i]; i += 1  # { on the next line
         depth = lambda st: st.count("{") - st.count("}")  # outside strings, see QUOTED
         if rest.startswith("{"):
             d = depth(QUOTED.sub(blank, rest))
@@ -360,6 +361,7 @@ def touches_files(name, funcs, writers, seen=()):
     for c in set(re.findall(r"([A-Za-z_.][\w.:$]*)\s*\(", "\n".join(funcs[name][1]))):
         c = re.split(r"::|\$", c)[-1]
         if (WRITE_VERB.search(c.rsplit(".", 1)[-1]) or READ_VERB.search(c.rsplit(".", 1)[-1]) or c in WRITE or c in READ
+                or ("." in c and c.split(".")[0] in rules.DOTTED_WRITE_WORDS + rules.DOTTED_READ_WORDS)  # write.fst
                 or c in writers or (c in funcs and c not in seen and touches_files(c, funcs, writers, seen + (name,)))):
             return True
     return False
@@ -375,7 +377,7 @@ def generic_scan(code, v0=None, stmts=None, vars_only=False, writers=None, code_
     snakemake: also the files declared by rules (rules.SNAKEMAKE_SCRIPTS).
     funcs: functions() of this script and the scripts it sources; a call to one scans its body with the call's
     arguments, and what the body writes counts for this script, also through calls in the body (depth: how deep,
-    up to 3). lang: the R fallback's writes in those bodies."""
+    up to rules.CALL_DEPTH). lang: the R fallback's writes in those bodies."""
     writers = writers or {}
     fcall = re.compile(r"(?<![\w.$])(" + "|".join(map(re.escape, funcs)) + r")\s*\(") if funcs and not vars_only else None
     lang = []
@@ -387,14 +389,17 @@ def generic_scan(code, v0=None, stmts=None, vars_only=False, writers=None, code_
         for m in (fcall.finditer(QUOTED.sub(blank, st)) if fcall and not FUNC_DEF.match(st) else ()):
             params, body = funcs[m.group(1)]
             if not touches_files(m.group(1), funcs, writers): continue  # most functions only compute
-            args = split_call(st, m.end())[0]
+            args = [a for a in split_call(st, m.end())[0] if a.strip()]  # f(): no arguments
             named = {a.split("=", 1)[0].strip(): a.split("=", 1)[1] for a in args if NAMED.match(a)}
-            pos, vals = iter(a for a in args if not NAMED.match(a)), dict(v)
-            for p, d in params:  # arguments by name, then by position, then the default; else unknown
+            pos, vals, unset = iter(a for a in args if not NAMED.match(a)), dict(v), []
+            for p, d in params:  # arguments by name, then by position; then the defaults, which may use any of them
                 a = named[p] if p in named else next(pos, None)
-                vals[p] = evaluate(a, v) if a is not None else evaluate(d, vals) if d is not None else "*"
+                if a is not None: vals[p] = evaluate(a, v)
+                else: unset.append((p, d))
+            for p, d in unset: vals[p] = evaluate(d, vals) if d is not None else "*"
             sub = generic_scan("", vals, stmts=body, writers=writers, code_in_strings=code_in_strings,
-                               funcs={k: f for k, f in funcs.items() if k != m.group(1)} if depth < 2 else None, depth=depth + 1)
+                               funcs={k: f for k, f in funcs.items() if k != m.group(1)} if depth + 1 < rules.CALL_DEPTH else None,
+                               depth=depth + 1)
             ev += [(p, k, snippet(st, p)) for p, k, _ in sub["ev"]]
             lang += [[p, snippet(st, p)] for p in parse_script("\n".join(body), vals)["writes"] + [w for w, _ in sub["lang"]]]
         for m in re.finditer(r"""["']([^"'\n]+)["']""", st):  # scripts referenced by name (source("x.R"), "python y.py")
