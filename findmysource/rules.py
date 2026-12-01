@@ -197,6 +197,12 @@ RANK = {e["label"]: i for i, e in enumerate(EVIDENCE)}
 # A script that reads a file is not its source just because it also names it: its weaker evidence is dropped.
 DROPPED_FOR_READERS = ("mention", "name", "chunk-folder")
 ARBITRATION_EXAMPLES = [  # same format as the evidence examples
+    {"why": "a file in an Rmd's _files folder: the knitted Rmd beats a wildcard write elsewhere (measured in #39: "
+            "chunk-folder was right in 20 of 20 checked outputs, write-glob in 10 of 14)",
+     "files": {"analysis.Rmd": "```{r p}\nplot(1)\n```\n",
+               "plots.R": 'ggsave(file.path(out, "figure-html", paste0(name, ".png")))\n',
+               "analysis_files/figure-html/p-1.png": ""},
+     "links": {"analysis_files/figure-html/p-1.png": "analysis.Rmd chunk-folder"}},
     {"why": "explicit evidence from another script beats a guess from the folder name",
      "files": {"analysis.Rmd": "```{r}\nx <- 1\n```\n", "plot.R": 'ggsave("analysis_files/p.png")\n',
                "analysis_files/p.png": ""},
