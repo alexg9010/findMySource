@@ -7,6 +7,8 @@ a patch bump (0.x.y) covers everything else, new features included.
 
 ## Unreleased
 
+- An R Markdown or Quarto file's YAML `params` count as their default and as any value, so outputs of a render
+  with other params (`render(..., params = list(...))`) are still linked to it, as a wildcard match.
 - A path mentioned with wildcards and nothing literal but its extensions (`*/*.txt.gz`) no longer links
   every such file in the project to the script.
 - Shell command lines (shell scripts, Snakemake `shell:`, Makefiles): redirections (`> out.txt`), output flags
