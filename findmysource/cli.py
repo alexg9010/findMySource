@@ -330,20 +330,73 @@ def snakemake_files(code, v0=None):
     flush()
     return ev
 
-def generic_scan(code, v0=None, stmts=None, vars_only=False, writers=None, code_in_strings=False, shell=False, snakemake=False):
+FUNC_DEF = re.compile(r"^([A-Za-z_.][\w.]*)\s*(?:<-|=)\s*function\s*\(")  # R: name <- function(a, b = 1) ...
+
+def functions(stmts):
+    """R functions defined in these statements -> {name: [[param, default or None], ...], body statements]}.
+    The body runs from the { after the parameters to its }, or is the rest of the line (f <- function(x) g(x))."""
+    out, i = {}, 0
+    while i < len(stmts):
+        m = FUNC_DEF.match(stmts[i]); i += 1
+        if not m: continue
+        args, end = split_call(stmts[i - 1], m.end())
+        params = [[k.strip(), d.strip() if eq else None] for a in args for k, eq, d in [a.partition("=")]]
+        rest, body = stmts[i - 1][end + 1:].strip(), []
+        depth = lambda st: st.count("{") - st.count("}")  # outside strings, see QUOTED
+        if rest.startswith("{"):
+            d = depth(QUOTED.sub(blank, rest))
+            if rest.strip("{} "): body.append(rest[1:].strip())
+            while d > 0 and i < len(stmts):
+                d += depth(QUOTED.sub(blank, stmts[i]))
+                if d > 0 or stmts[i].strip() != "}": body.append(stmts[i])
+                i += 1
+        elif rest: body = [rest]
+        out[m.group(1)] = [params, body]
+    return out
+
+def touches_files(name, funcs, writers, seen=()):
+    """does this function's body call something that reads or writes, by the call's name (a verb, a known R function,
+    a write function from fms.json), itself or through another of the functions? Only then is a call of it scanned."""
+    for c in set(re.findall(r"([A-Za-z_.][\w.:$]*)\s*\(", "\n".join(funcs[name][1]))):
+        c = re.split(r"::|\$", c)[-1]
+        if (WRITE_VERB.search(c.rsplit(".", 1)[-1]) or READ_VERB.search(c.rsplit(".", 1)[-1]) or c in WRITE or c in READ
+                or c in writers or (c in funcs and c not in seen and touches_files(c, funcs, writers, seen + (name,)))):
+            return True
+    return False
+
+def generic_scan(code, v0=None, stmts=None, vars_only=False, writers=None, code_in_strings=False, shell=False, snakemake=False,
+                 funcs=None, depth=0):
     """-> dict(ev=[(pattern, write|read|mention, statement)], names={literal}, uses={script name}, vars={}, stmts=[]).
     vars_only: only follow assignments and script references (cheap first pass).
     writers: the project's own write functions from fms.json, {name: argument name or position of the path};
     a folder there means every file in it.
     code_in_strings: calls inside string literals count too (shell scripts, Snakemake: rules.CODE_IN_STRINGS).
     shell: also read each statement as a command line (rules.SHELL_SCRIPTS).
-    snakemake: also the files declared by rules (rules.SNAKEMAKE_SCRIPTS)."""
+    snakemake: also the files declared by rules (rules.SNAKEMAKE_SCRIPTS).
+    funcs: functions() of this script and the scripts it sources; a call to one scans its body with the call's
+    arguments, and what the body writes counts for this script, also through calls in the body (depth: how deep,
+    up to 3). lang: the R fallback's writes in those bodies."""
     writers = writers or {}
+    fcall = re.compile(r"(?<![\w.$])(" + "|".join(map(re.escape, funcs)) + r")\s*\(") if funcs and not vars_only else None
+    lang = []
     v = dict(v0 or {})
     ev, names, uses = [], set(), set()
     stmts = statements(code) if stmts is None else stmts
     for st in stmts:
         before = v  # the variables before this statement: its own assignment is expanded with them, once
+        for m in (fcall.finditer(QUOTED.sub(blank, st)) if fcall and not FUNC_DEF.match(st) else ()):
+            params, body = funcs[m.group(1)]
+            if not touches_files(m.group(1), funcs, writers): continue  # most functions only compute
+            args = split_call(st, m.end())[0]
+            named = {a.split("=", 1)[0].strip(): a.split("=", 1)[1] for a in args if NAMED.match(a)}
+            pos, vals = iter(a for a in args if not NAMED.match(a)), dict(v)
+            for p, d in params:  # arguments by name, then by position, then the default; else unknown
+                a = named[p] if p in named else next(pos, None)
+                vals[p] = evaluate(a, v) if a is not None else evaluate(d, vals) if d is not None else "*"
+            sub = generic_scan("", vals, stmts=body, writers=writers, code_in_strings=code_in_strings,
+                               funcs={k: f for k, f in funcs.items() if k != m.group(1)} if depth < 2 else None, depth=depth + 1)
+            ev += [(p, k, snippet(st, p)) for p, k, _ in sub["ev"]]
+            lang += [[p, snippet(st, p)] for p in parse_script("\n".join(body), vals)["writes"] + [w for w, _ in sub["lang"]]]
         for m in re.finditer(r"""["']([^"'\n]+)["']""", st):  # scripts referenced by name (source("x.R"), "python y.py")
             words = m.group(1).split()
             if words and words[-1].lower().endswith(SCRIPT_EXT): uses.add(os.path.basename(words[-1]))
@@ -387,7 +440,7 @@ def generic_scan(code, v0=None, stmts=None, vars_only=False, writers=None, code_
             if not vars_only and FILE_LIKE.search(val) and len(val.replace("*", "")) >= 3 and "://" not in val:
                 ev.append((val, "mention", snippet(st, val)))
     if snakemake and not vars_only: ev += snakemake_files(code, v0)
-    return {"ev": sorted(set(ev)), "names": names, "uses": uses, "vars": v, "stmts": stmts}
+    return {"ev": sorted(set(ev)), "names": names, "uses": uses, "vars": v, "stmts": stmts, "lang": lang}
 
 
 # ---------- R-specific fallback ----------
@@ -608,20 +661,22 @@ def _parse1(s):
     """first pass over one script: own variables, script references, statements, R fallback"""
     src, params = read_code(s)
     g = generic_scan(src, params, vars_only=True, shell=s.lower().endswith(rules.SHELL_SCRIPTS))
-    return {"params": params, "uses": sorted(g["uses"]), "vars": g["vars"], "stmts": g["stmts"],
+    return {"params": params, "uses": sorted(g["uses"]), "vars": g["vars"], "stmts": g["stmts"], "funcs": functions(g["stmts"]),
             "lang": parse_script(src, params, code_in_strings=s.lower().endswith(rules.CODE_IN_STRINGS))}
 
 def _parse2(job):
     """second pass: evidence, with the variables inherited from source()d / imported scripts.
     An Rmd's own YAML params are their defaults or any value (render(params = ...) elsewhere): scanned with the
     defaults, with each param alone as *, and with all of them as *. Reads come from the defaults only."""
-    s, v0, stmts, writers, own = job
+    s, v0, stmts, writers, own, funcs = job
     code, sl = read_code(s)[0], s.lower()
     scan = lambda v: generic_scan(code, v, stmts=stmts, writers=writers, code_in_strings=sl.endswith(rules.CODE_IN_STRINGS),
-                                  shell=sl.endswith(rules.SHELL_SCRIPTS), snakemake=sl.endswith(rules.SNAKEMAKE_SCRIPTS))
+                                  shell=sl.endswith(rules.SHELL_SCRIPTS), snakemake=sl.endswith(rules.SNAKEMAKE_SCRIPTS),
+                                  funcs=funcs)
     # ponytail: n + 2 scans for n params (11 in a real Rmd: +0.3 s, cached after); pairs only via the all-* scan
     gs = [scan({**v0, **{k: "*" for k in ks}}) for ks in [[]] + [[k] for k in own] + ([own] if len(own) > 1 else [])]
-    return [list(e) for e in sorted({tuple(e) for i, g in enumerate(gs) for e in g["ev"] if not i or e[1] != "read"})], sorted({n for g in gs for n in g["names"]})
+    return ([list(e) for e in sorted({tuple(e) for i, g in enumerate(gs) for e in g["ev"] if not i or e[1] != "read"})],
+            sorted({n for g in gs for n in g["names"]}), sorted({tuple(w) for g in gs for w in g["lang"]}))
 
 def pmap(fn, items):
     """map over processes (parsing is CPU-bound); serial for a few items, or where processes are unavailable"""
@@ -718,12 +773,14 @@ def scan(a):
             used += same or cands[:1]  # ponytail: one level deep; follow chains if configs source configs
         c = parsed[s]
         v0 = {**{k: val for u in used for k, val in info[u]["vars"].items()}, **c["params"]}
-        vh = hashlib.sha1(json.dumps([v0, writers], sort_keys=True).encode()).hexdigest()
-        if c.get("vh") != vh: jobs.append((s, vh, v0))  # new script, or the variables it inherits changed
+        fs = {**{k: f for u in used for k, f in parsed[u]["funcs"].items()}, **c["funcs"]}  # its own and sourced functions
+        vh = hashlib.sha1(json.dumps([v0, writers, fs], sort_keys=True).encode()).hexdigest()
+        if c.get("vh") != vh: jobs.append((s, vh, v0, fs))  # new script, or what it inherits changed
         info[s]["used"] = used
-    for (s, vh, _), (ev, names) in zip(jobs, pmap(_parse2, [(s, v0, parsed[s]["stmts"], writers, sorted(parsed[s]["params"])) for s, _, v0 in jobs])):
-        parsed[s].update(vh=vh, ev=ev, names=names)
-    for s in scripts: info[s].update(ev=parsed[s]["ev"], names=parsed[s]["names"])
+    for (s, vh, _, _), (ev, names, lw) in zip(jobs, pmap(_parse2, [(s, v0, parsed[s]["stmts"], writers, sorted(parsed[s]["params"]), fs)
+                                                                 for s, _, v0, fs in jobs])):
+        parsed[s].update(vh=vh, ev=ev, names=names, lw=lw)
+    for s in scripts: info[s].update(ev=parsed[s]["ev"], names=parsed[s]["names"], lw=parsed[s]["lw"])
     print(f"parsed {len(scripts)} scripts ({len(todo)} read, {len(scripts) - len(todo)} from cache) in {took(t0)}", file=sys.stderr)
     tm = {"parse": time.monotonic() - t0}  # seconds per phase, kept in cache.json for tests/bench.py
 
@@ -804,6 +861,9 @@ def scan(a):
             hit, conf = match(p, s)
             key = max(os.path.basename(p).split("*"), key=len)  # find the code line by the pattern's literal part
             code = next((snippet(st, p) for st in d["stmts"] if key and key in st), "")
+            for f in hit: add(f, s, "lang-write" if conf == "exact" else "lang-glob", code)
+        for p, code in d["lw"]:  # ... in the body of a function it calls, with the call's arguments
+            hit, conf = match(p, s)
             for f in hit: add(f, s, "lang-write" if conf == "exact" else "lang-glob", code)
         for p in d["lang"]["reads"]:
             for f in match(p, s)[0]: reads_of[s].add(f); edges.add((f, s, "reads"))

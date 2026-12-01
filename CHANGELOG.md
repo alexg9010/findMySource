@@ -7,6 +7,9 @@ a patch bump (0.x.y) covers everything else, new features included.
 
 ## Unreleased
 
+- R: a call of a function from the same script or a sourced helper is followed into the function with the
+  call's arguments, so files written inside helper functions are linked to the script that calls them, not to the
+  helper.
 - An R Markdown or Quarto file's YAML `params` count as their default and as any value, so outputs of a render
   with other params (`render(..., params = list(...))`) are still linked to it, as a wildcard match.
 - A path mentioned with wildcards and nothing literal but its extensions (`*/*.txt.gz`) no longer links
