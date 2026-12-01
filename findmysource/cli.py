@@ -148,7 +148,7 @@ NAMED = re.compile(r"^\s*[A-Za-z_.][\w.]*\s*=(?!=)\s*")
 
 LEX_RE = re.compile(r""""(?:[^"\\]|\\.)*"?|'(?:[^'\\]|\\.)*'?|#.*|[()\[\]]""")
 
-ML_LEX = re.compile(r"""#[^\n]*|"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'""")  # comments and strings over lines
+ML_LEX = re.compile(r"""#[^\n]*|"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'""", re.S)  # comments and strings over lines; \ + newline
 
 def statements(code, multiline=False):
     """Split code into statements: lines, joined while ( or [ is open; comments (#) removed.
@@ -176,7 +176,7 @@ def statements(code, multiline=False):
 
 # a string literal with its prefix (f"", r''): triple-quoted ones may span lines, others end at the line
 QUOTED = re.compile(r"""(?<!\w)([rRbBuUfF]{0,2})("{3}[\s\S]*?"{3}|'{3}[\s\S]*?'{3}|"(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*')""")
-QUOTED_ML = re.compile(QUOTED.pattern.replace("\\\\\\n]", "\\\\]"))  # strings over lines (rules.MULTILINE_STRINGS)
+QUOTED_ML = re.compile(QUOTED.pattern.replace("\\\\\\n]", "\\\\]"), re.S)  # strings over lines (rules.MULTILINE_STRINGS)
 SIMPLE_STR = re.compile(r""""(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*'""")
 def blank(m):
     """the string's text as spaces, same length and lines (offsets stay valid); an f-string keeps its {...} fields"""
