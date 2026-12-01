@@ -33,7 +33,7 @@ your scripts and output folders, matches the two up, and writes a report into `.
   match confidence, the line of code behind the match, creation and modification dates,
   the inputs of those scripts, and the scripts that were considered but not chosen, with the reason.
 - `.fms/index.html`: an interactive report you can open in any browser, also offline:
-  - **Flow**: a left-to-right map of the pipeline. Click a box to highlight
+  - **Flow**: a left-to-right map of the pipeline (*top to bottom* turns it). Click a box to highlight
     everything upstream and downstream of it, and to see its details: the script that
     wrote it, the line of code that links the two, dates, and inputs. Folders with many
     files can be shown as one box or as individual files.

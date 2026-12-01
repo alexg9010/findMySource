@@ -7,6 +7,8 @@ a patch bump (0.x.y) covers everything else, new features included.
 
 ## Unreleased
 
+- Flow: a *top to bottom* switch draws the pipeline steps as rows instead of columns. It suits pipelines with
+  many steps and few files per step; left to right stays the default.
 - A path mentioned with wildcards and nothing literal but its extensions (`*/*.txt.gz`) no longer links
   every such file in the project to the script.
 - Shell command lines (shell scripts, Snakemake `shell:`, Makefiles): redirections (`> out.txt`), output flags

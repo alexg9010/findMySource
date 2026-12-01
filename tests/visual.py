@@ -102,6 +102,22 @@ def main():
                         if ungrouped < grouped:
                             problems.append("flow: ungrouping folders reduced the number of boxes")
                         snap(page, "flow-ungrouped")
+                        page.check("#fold")
+                        # an edge goes right in the left-to-right map exactly when it goes down top to bottom
+                        # (back edges of cycles go left / up in both)
+                        ahead = lambda i, j: page.eval_on_selector_all("#fsvg .ed", f"""ps => ps.filter(p => {{
+                            const n = p.getAttribute('d').match(/-?[\\d.]+/g).map(Number);
+                            return n[n.length - 2 + {j}] > n[{i}]; }}).length""")
+                        right = ahead(0, 0)
+                        page.check("#vert")
+                        if boxes.count() != grouped:
+                            problems.append(f"flow: top to bottom shows {boxes.count()} boxes, not {grouped}")
+                        down = ahead(1, 1)
+                        if down != right:
+                            problems.append(f"flow: top to bottom has {down} edges going down, left to right {right} going right")
+                        print(f"flow top to bottom: {boxes.count()} boxes, {down} edges going down")
+                        snap(page, "flow-vertical")
+                        page.uncheck("#vert")
                 if tab == "timeline":  # no two outputs of one script may share a spot, or one of them cannot be clicked
                     spots = page.eval_on_selector_all("#tsvg circle", "cs => cs.map(c => [+c.getAttribute('cy'), +c.getAttribute('cx'), +c.getAttribute('r')])")
                     for (y1, x1, r1), (y2, x2, r2) in zip(sorted(spots), sorted(spots)[1:]):
