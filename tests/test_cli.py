@@ -76,7 +76,7 @@ def test_interactive():
 def test_candidates_include_scripts_that_only_read():
     sys.path.insert(0, REPO)
     from findmysource.cli import candidates
-    d = tempfile.mkdtemp()
+    d = os.path.realpath(tempfile.mkdtemp())  # cache.json holds real paths (/var -> /private/var on macOS)
     os.makedirs(os.path.join(d, "out"))
     open(os.path.join(d, "make.R"), "w").write('saveRDS(x, "out/x.rds")\n')
     open(os.path.join(d, "use.R"), "w").write('x <- readRDS("out/x.rds")\n')
