@@ -25,7 +25,7 @@ jobs:
         with:
           fetch-depth: 0  # script dates come from git history
       - run: python3 docs/site.py _site
-      - uses: actions/upload-pages-artifact@v4
+      - uses: actions/upload-pages-artifact@v5
         with:
           path: _site
       - id: deployment
