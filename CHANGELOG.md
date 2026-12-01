@@ -7,6 +7,8 @@ a patch bump (0.x.y) covers everything else, new features included.
 
 ## Unreleased
 
+- A path mentioned with wildcards and nothing literal but its extensions (`*/*.txt.gz`) no longer links
+  every such file in the project to the script.
 - Shell command lines (shell scripts, Snakemake `shell:`, Makefiles): redirections (`> out.txt`), output flags
   (`curl -o`, `wget -O`, `--output=`) and `tee` are writes, `< in.txt` a read, and `$VAR` is expanded.
 - Snakemake: files in a rule's `output:`, `log:` and `benchmark:` are writes and `input:` files reads, also over
