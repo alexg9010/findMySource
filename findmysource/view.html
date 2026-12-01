@@ -285,7 +285,11 @@ function flow() {
   let N, E, pos, scale = 1, fit = true, cur = null;  // cur: selected node, re-highlighted after every redraw
   $('fit').onclick = () => { fit = !fit; $('fit').textContent = fit ? '100%' : 'Fit to width'; draw(); };
   $('fold').onchange = draw;
-  $('vert').onchange = () => { $('dir').textContent = $('vert').checked ? 'Top → bottom' : 'Left → right'; draw(); };
+  // top to bottom is remembered per viewer; without storage (blocked, private window) it is simply not
+  const setDir = () => $('dir').textContent = $('vert').checked ? 'Top → bottom' : 'Left → right';
+  try { $('vert').checked = localStorage.getItem('fms-vertical') === '1'; } catch (e) {}
+  setDir();
+  $('vert').onchange = () => { try { localStorage.setItem('fms-vertical', $('vert').checked ? '1' : ''); } catch (e) {} setDir(); draw(); };
 
   function draw() {
     const F = foldGraph($('fold').checked);
