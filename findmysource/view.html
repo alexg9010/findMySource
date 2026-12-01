@@ -86,6 +86,7 @@
     <input id="fq" placeholder="find a file or script…" size="28">
     <button id="fit" data-tip="switch between fitting the whole map into the window and 100% size">100%</button>
     <label data-tip="when a script writes more than 15 files into one folder, show the folder as one box"><input type="checkbox" id="fold" checked> group large folders</label>
+    <label data-tip="draw the steps from top to bottom instead of left to right"><input type="checkbox" id="vert"> top to bottom</label>
     <span><span class="key"><span class="sw" style="background:var(--script)"></span>script</span>
       <span class="key"><span class="sw" style="background:var(--file)"></span>file</span>
       <span class="key"><span class="sw" style="background:var(--group)"></span>folder group</span>
@@ -95,7 +96,7 @@
       <span class="key"><span class="ln" style="border-color:var(--read);border-top-style:dashed"></span>reads</span>
       <span class="key"><span class="ln" style="border-color:var(--src);border-top-style:dotted"></span>source()</span></span>
   </div>
-  <div class="tools" style="margin-top:-4px">Left → right is execution order. Click a box to trace everything upstream and downstream and see its details; click empty space to reset.</div>
+  <div class="tools" style="margin-top:-4px"><span id="dir">Left → right</span> is execution order. Click a box to trace everything upstream and downstream and see its details; click empty space to reset.</div>
   <div class="fwrap"><div class="card" id="fcard"><svg id="fsvg"></svg></div><aside id="det" tabindex="-1" hidden></aside></div>
 </section>
 
@@ -228,20 +229,22 @@ function layers(ids, edges) {
   return lay;
 }
 
-/* columns from layers(); inside a column, sort by the mean height of what feeds you (barycenter), then tie() */
-function place(items, E, {W, H, GX, GY, PAD}, tie) {
+/* columns from layers(); inside a column, sort by the mean height of what feeds you (barycenter), then tie().
+   vertical: layers are rows instead (GX between rows, GY between the boxes of a row) */
+function place(items, E, {W, H, GX, GY, PAD, vertical}, tie) {
   const lay = layers(items.map(n => n.id), E), cols = [], pos = {}, preds = {};
   items.forEach(n => (cols[lay[n.id]] = cols[lay[n.id]] || []).push(n));
   E.forEach(e => (preds[e.to] = preds[e.to] || []).push(e.from));
   let maxRows = 0;
   cols.forEach((col, c) => {
     if (!col) return;
-    const bc = n => { const p = (preds[n.id] || []).filter(x => pos[x]).map(x => pos[x].y); return p.length ? p.reduce((a, b) => a + b) / p.length : 1e9; };
+    const k = vertical ? 'x' : 'y', bc = n => { const p = (preds[n.id] || []).filter(x => pos[x]).map(x => pos[x][k]); return p.length ? p.reduce((a, b) => a + b) / p.length : 1e9; };
     col.sort((a, b) => bc(a) - bc(b) || tie(a, b));
-    col.forEach((n, i) => pos[n.id] = {x: PAD + c * (W + GX), y: PAD + i * (H + GY)});
+    col.forEach((n, i) => pos[n.id] = vertical ? {x: PAD + i * (W + GY), y: PAD + c * (H + GX)} : {x: PAD + c * (W + GX), y: PAD + i * (H + GY)});
     maxRows = Math.max(maxRows, col.length);
   });
-  return {pos, Wn: PAD * 2 + Math.max(W, cols.length * (W + GX) - GX), Hn: PAD * 2 + Math.max(H, maxRows * (H + GY))};
+  const across = Math.max(cols.length * ((vertical ? H : W) + GX) - GX, vertical ? H : W), along = maxRows * ((vertical ? W : H) + GY);
+  return {pos, Wn: PAD * 2 + (vertical ? Math.max(W, along) : across), Hn: PAD * 2 + (vertical ? across : Math.max(H, along))};
 }
 /* fit the map into its card, but never shrink text below ~45% (then scroll instead); returns the scale */
 function sizeSvg(svg, card, Wn, Hn, fit) {
@@ -251,7 +254,10 @@ function sizeSvg(svg, card, Wn, Hn, fit) {
   svg.setAttribute('height', Hn * scale);
   return scale;
 }
-const curve = (a, b, W, H) => { const x1 = a.x + W, y1 = a.y + H / 2, x2 = b.x - 2, y2 = b.y + H / 2, m = (x1 + x2) / 2;
+const curve = (a, b, W, H, vertical) => {
+  if (vertical) { const x1 = a.x + W / 2, y1 = a.y + H, x2 = b.x + W / 2, y2 = b.y - 2, m = (y1 + y2) / 2;
+                  return `M${x1},${y1}C${x1},${m} ${x2},${m} ${x2},${y2}`; }
+  const x1 = a.x + W, y1 = a.y + H / 2, x2 = b.x - 2, y2 = b.y + H / 2, m = (x1 + x2) / 2;
   return `M${x1},${y1}C${m},${y1} ${m},${y2} ${x2},${y2}`; };
 const ARROW = () => `<defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="9" markerHeight="9" orient="auto"><path d="M0,0L10,5L0,10z" fill="${css('--mute')}"/></marker></defs>`;
 
@@ -279,6 +285,11 @@ function flow() {
   let N, E, pos, scale = 1, fit = true, cur = null;  // cur: selected node, re-highlighted after every redraw
   $('fit').onclick = () => { fit = !fit; $('fit').textContent = fit ? '100%' : 'Fit to width'; draw(); };
   $('fold').onchange = draw;
+  // top to bottom is remembered per viewer; without storage (blocked, private window) it is simply not
+  const setDir = () => $('dir').textContent = $('vert').checked ? 'Top → bottom' : 'Left → right';
+  try { $('vert').checked = localStorage.getItem('fms-vertical') === '1'; } catch (e) {}
+  setDir();
+  $('vert').onchange = () => { try { localStorage.setItem('fms-vertical', $('vert').checked ? '1' : ''); } catch (e) {} setDir(); draw(); };
 
   function draw() {
     const F = foldGraph($('fold').checked);
@@ -290,12 +301,13 @@ function flow() {
     }
     E = E.filter(e => keep.has(e.from) && keep.has(e.to));
     N = F.nodes.filter(n => keep.has(n.id));
-    const P = place(N, E, {W, H, GX, GY, PAD}, (a, b) => a.group.localeCompare(b.group) || a.label.localeCompare(b.label));
+    const V = $('vert').checked;  // top to bottom: more room between rows for the edges, less between boxes
+    const P = place(N, E, {W, H, GX: V ? 50 : GX, GY: V ? 12 : GY, PAD, vertical: V}, (a, b) => a.group.localeCompare(b.group) || a.label.localeCompare(b.label));
     pos = P.pos;
     let o = '<g id="edges">';
     E.forEach((e, i) => {
       const dash = e.kind === 'reads' ? '5 4' : e.kind === 'source' ? '2 3' : '';
-      o += `<path class="ed" data-i="${i}" d="${curve(pos[e.from], pos[e.to], W, H)}" stroke="${css(ECOL[e.kind])}" stroke-dasharray="${dash}" marker-end="url(#ar)"/>`;
+      o += `<path class="ed" data-i="${i}" d="${curve(pos[e.from], pos[e.to], W, H, V)}" stroke="${css(ECOL[e.kind])}" stroke-dasharray="${dash}" marker-end="url(#ar)"/>`;
     });
     o += '</g><g id="nodes">';
     N.forEach(n => {
