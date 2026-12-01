@@ -237,7 +237,7 @@ record how an output was made.
    | `lang-glob` | R fallback: a known write function such as `png()`, matched through wildcards |
    | `chunk-folder` | in `analysis_files/` next to `analysis.Rmd` / `.qmd` / `.ipynb`, where knitr and Quarto put chunk figures |
    | `mention` | the path appears in the script, but no read or write was recognised |
-   | `mention-glob` | the path appears with wildcards, but no read or write was recognised |
+   | `mention-glob` | the path appears with wildcards, but no read or write was recognised. It needs a literal part besides its extensions: `*/*.txt.gz` could be any such file |
 
    A script that *reads* a file is not reported as its source, unless it also writes it (a cache, say).
 5. **Date.**

@@ -192,10 +192,12 @@ EVIDENCE = [
      "example": {"files": {"a.R": 'plot_volcano(res, "figs/volcano.pdf")\n', "figs/volcano.pdf": ""},
                  "links": {"figs/volcano.pdf": "a.R mention"}}},
     {"label": "mention-glob", "strength": "weak",
-     "meaning": "the path appears with wildcards, but no read or write was recognised",
-     "example": {"files": {"a.R": 'for (g in genes) plot_gene(g, paste0("figs/", g, ".pdf"))\n',
-                           "figs/GATA4.pdf": ""},
-                 "links": {"figs/GATA4.pdf": "a.R mention-glob"}}},
+     "meaning": "the path appears with wildcards, but no read or write was recognised. "
+                "It needs a literal part besides its extensions: `*/*.txt.gz` could be any such file",
+     "example": {"files": {"a.R": 'for (g in genes) plot_gene(g, paste0("figs/", g, ".pdf"))\n'
+                                  'unlink(file.path(d, paste0(s, ".txt.gz")))\n',
+                           "figs/GATA4.pdf": "", "data/raw/sample1.txt.gz": ""},
+                 "links": {"figs/GATA4.pdf": "a.R mention-glob", "data/raw/sample1.txt.gz": ""}}},
 ]
 RANK = {e["label"]: i for i, e in enumerate(EVIDENCE)}
 
