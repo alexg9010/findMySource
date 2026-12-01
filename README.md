@@ -33,7 +33,7 @@ your scripts and output folders, matches the two up, and writes a report into `.
   match confidence, the line of code behind the match, creation and modification dates,
   the inputs of those scripts, and the scripts that were considered but not chosen, with the reason.
 - `.fms/index.html`: an interactive report you can open in any browser, also offline:
-  - **Flow**: a left-to-right map of the pipeline. Click a box to highlight
+  - **Flow**: a left-to-right map of the pipeline (*top to bottom* turns it). Click a box to highlight
     everything upstream and downstream of it, and to see its details: the script that
     wrote it, the line of code that links the two, dates, and inputs. Folders with many
     files can be shown as one box or as individual files.
@@ -132,8 +132,11 @@ and they work from any subfolder of the project:
 fms figures/umap.pdf       # where did it come from: script, code line, dates, upstream chain,
                            # and which other scripts were considered and why they lost
 fms scripts/02_model.Rmd   # what does this script write and read
-fms figures                # which outputs in this folder are possibly stale (exit code 1 if any)
+fms figures                # which outputs in this folder are possibly stale (exit code 1 if any),
+                           # then every output in it with its script
 fms .                      # ... in the whole project
+fms -i                     # pick a path, with these answers as preview (in fzf if installed;
+                           # on Windows a prompt with these answers instead)
 ```
 
 ```
@@ -150,6 +153,13 @@ upstream:
         data/raw/counts.csv  (raw input)
         data/raw/samples.xlsx  (raw input)
 ```
+
+`fms -i`: type to filter, up/down to move, the preview shows the answer, Enter prints it, Esc quits. It uses
+[fzf](https://github.com/junegunn/fzf) if installed (shown here), else a built-in picker that looks much the same.
+
+<img src="docs/img/fms-i.gif" alt="fms -i in a terminal: typing pca previews where figures/qc/pca.png came from and its upstream chain; typing 02_model previews what scripts/02_model.Rmd writes and reads; picking figures/ prints its possibly stale output and every output in it with its script">
+
+<sub>Regenerate it with <code>python docs/terminal_demo.py</code> (needs fzf and <a href="https://github.com/asciinema/agg">agg</a>).</sub>
 
 ### Configuration (`fms.json`, optional)
 
