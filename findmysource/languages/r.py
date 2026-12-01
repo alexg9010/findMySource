@@ -62,4 +62,15 @@ EXAMPLES = [  # same format as the evidence examples
                "analysis.R": 'source("helpers.R")\nrun_all(a, "results", "batch1")\n',
                "results/batch1.RDS": ""},
      "links": {"results/batch1.RDS": "analysis.R write"}},
+    {"why": "a sourced function is followed also when its { is on the next line, it writes with write.fst(), "
+            "is called without arguments, or a default uses a later parameter",
+     "files": {"helpers.R": 'keep <- function(x, path)\n{\n  emit(x, path)\n}\n'
+                            'emit <- function(x, p) write.fst(x, p)\n'
+                            'defaults <- function(path = "results/d.rds") saveRDS(1, path)\n'
+                            'later <- function(path = file.path(dir, "l.rds"), dir = "old") saveRDS(1, path)\n',
+               "analysis.R": 'source("helpers.R")\ndir <- "elsewhere"\nkeep(a, "results/k.fst")\ndefaults()\n'
+                             'later(dir = "results")\n',
+               "results/k.fst": "", "results/d.rds": "", "results/l.rds": ""},
+     "links": {"results/k.fst": "analysis.R write", "results/d.rds": "analysis.R write",
+               "results/l.rds": "analysis.R write"}},
 ]
