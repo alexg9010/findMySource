@@ -135,6 +135,8 @@ def evaluate(expr, v):
 
 
 # ---------- generic engine (any language) ----------
+ONLY_EXT = re.compile("(?<!/)(?:" + rules.FILE_EXT_RE.rstrip("$") + ")+$")  # .txt.bgz.tbi: all extension; .hidden: a name
+only_extensions = lambda p: not ONLY_EXT.sub("", p).strip("*/.")  # */*.txt.gz: nothing literal but its extensions
 WRITE_VERB, READ_VERB = (re.compile("|".join(vs), re.I) for vs in (rules.WRITE_VERBS, rules.READ_VERBS))
 WRITE_MODE, READ_MODE = (re.compile(r"""^\s*(?:mode\s*=\s*)?["'](?:""" + "|".join(map(re.escape, ms)) + r""")["']\s*$""")
                          for ms in (rules.WRITE_MODES, rules.READ_MODES))
@@ -794,6 +796,7 @@ def scan(a):
                 for f in hit: reads_of[s].add(f); edges.add((f, s, "reads"))
                 if not hit and "*" not in p: edges.add((resolve(p, s)[0], s, "reads"))  # input outside the scan
                 continue
+            if kind == "mention" and conf == "glob" and only_extensions(p): continue
             for f in hit: add(f, s, kind + ("-glob" if conf == "glob" else ""), code)
         for n in d["names"]:
             for f in by_stem.get(n, []): add(f, s, "name", f'"{n}"')
