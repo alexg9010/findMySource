@@ -105,17 +105,18 @@ def main():
                         page.check("#fold")
                         # an edge goes right in the left-to-right map exactly when it goes down top to bottom
                         # (back edges of cycles go left / up in both)
-                        ahead = lambda i, j: page.eval_on_selector_all("#fsvg .ed", f"""ps => ps.filter(p => {{
+                        ahead = lambda i: page.eval_on_selector_all("#fsvg .ed", f"""ps => ps.map(p => {{
                             const n = p.getAttribute('d').match(/-?[\\d.]+/g).map(Number);
-                            return n[n.length - 2 + {j}] > n[{i}]; }}).length""")
-                        right = ahead(0, 0)
+                            return n[n.length - 2 + {i}] > n[{i}]; }})""")  # per edge, in data-i order
+                        right = ahead(0)
                         page.check("#vert")
                         if boxes.count() != grouped:
                             problems.append(f"flow: top to bottom shows {boxes.count()} boxes, not {grouped}")
-                        down = ahead(1, 1)
-                        if down != right:
-                            problems.append(f"flow: top to bottom has {down} edges going down, left to right {right} going right")
-                        print(f"flow top to bottom: {boxes.count()} boxes, {down} edges going down")
+                        down = ahead(1)
+                        turned = sum(r != d for r, d in zip(right, down)) + abs(len(right) - len(down))
+                        if turned:
+                            problems.append(f"flow: {turned} edges go right in one layout but not down in the other")
+                        print(f"flow top to bottom: {boxes.count()} boxes, {sum(down)} edges going down")
                         snap(page, "flow-vertical")
                         page.uncheck("#vert")
                 if tab == "timeline":  # no two outputs of one script may share a spot, or one of them cannot be clicked
