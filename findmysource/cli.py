@@ -148,10 +148,16 @@ NAMED = re.compile(r"^\s*[A-Za-z_.][\w.]*\s*=(?!=)\s*")
 
 LEX_RE = re.compile(r""""(?:[^"\\]|\\.)*"?|'(?:[^'\\]|\\.)*'?|#.*|[()\[\]]""")
 
-def statements(code):
+ML_LEX = re.compile(r"""#[^\n]*|"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'""", re.S)  # comments and strings over lines; \ + newline
+
+def statements(code, multiline=False):
     """Split code into statements: lines, joined while ( or [ is open; comments (#) removed.
-    Braces do not join lines, so the body of a for/if/function block stays separate statements."""
+    Braces do not join lines, so the body of a for/if/function block stays separate statements.
+    multiline: strings may span lines (rules.MULTILINE_STRINGS), so their lines are joined too."""
     code = re.sub(r'"""[\s\S]*?"""|\'\'\'[\s\S]*?\'\'\'', '""', code)  # Python docstrings
+    if multiline:  # a newline inside a string is \0 while splitting
+        return [st.replace("\0", "\n") for st in statements(ML_LEX.sub(lambda m: m.group() if m.group()[0] == "#"
+                                                                         else m.group().replace("\n", "\0"), code))]
     out, cur, depth = [], [], 0
     for line in code.split("\n"):
         cut = len(line)
@@ -170,6 +176,7 @@ def statements(code):
 
 # a string literal with its prefix (f"", r''): triple-quoted ones may span lines, others end at the line
 QUOTED = re.compile(r"""(?<!\w)([rRbBuUfF]{0,2})("{3}[\s\S]*?"{3}|'{3}[\s\S]*?'{3}|"(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*')""")
+QUOTED_ML = re.compile(QUOTED.pattern.replace("\\\\\\n]", "\\\\]"), re.S)  # strings over lines (rules.MULTILINE_STRINGS)
 SIMPLE_STR = re.compile(r""""(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*'""")
 def blank(m):
     """the string's text as spaces, same length and lines (offsets stay valid); an f-string keeps its {...} fields"""
@@ -332,7 +339,7 @@ def snakemake_files(code, v0=None):
 
 FUNC_DEF = re.compile(r"^([A-Za-z_.][\w.]*)\s*(?:<-|=)\s*function\s*\(")  # R: name <- function(a, b = 1) ...
 
-def functions(stmts):
+def functions(stmts, multiline=False):
     """R functions defined in these statements -> {name: [[param, default or None], ...], body statements]}.
     The body runs from the { after the parameters to its }, or is the rest of the line (f <- function(x) g(x))."""
     out, i = {}, 0
@@ -343,12 +350,13 @@ def functions(stmts):
         params = [[k.strip(), d.strip() if eq else None] for a in args for k, eq, d in [a.partition("=")]]
         rest, body = stmts[i - 1][end + 1:].strip(), []
         if not rest and i < len(stmts) and stmts[i].startswith("{"): rest = stmts[i]; i += 1  # { on the next line
-        depth = lambda st: st.count("{") - st.count("}")  # outside strings, see QUOTED
+        q = QUOTED_ML if multiline else QUOTED
+        depth = lambda st: st.count("{") - st.count("}")  # outside strings
         if rest.startswith("{"):
-            d = depth(QUOTED.sub(blank, rest))
+            d = depth(q.sub(blank, rest))
             if rest.strip("{} "): body.append(rest[1:].strip())
             while d > 0 and i < len(stmts):
-                d += depth(QUOTED.sub(blank, stmts[i]))
+                d += depth(q.sub(blank, stmts[i]))
                 if d > 0 or stmts[i].strip() != "}": body.append(stmts[i])
                 i += 1
         elif rest: body = [rest]
@@ -367,7 +375,7 @@ def touches_files(name, funcs, writers, seen=()):
     return False
 
 def generic_scan(code, v0=None, stmts=None, vars_only=False, writers=None, code_in_strings=False, shell=False, snakemake=False,
-                 funcs=None, depth=0):
+                 multiline=False, funcs=None, depth=0):
     """-> dict(ev=[(pattern, write|read|mention, statement)], names={literal}, uses={script name}, vars={}, stmts=[]).
     vars_only: only follow assignments and script references (cheap first pass).
     writers: the project's own write functions from fms.json, {name: argument name or position of the path};
@@ -375,6 +383,7 @@ def generic_scan(code, v0=None, stmts=None, vars_only=False, writers=None, code_
     code_in_strings: calls inside string literals count too (shell scripts, Snakemake: rules.CODE_IN_STRINGS).
     shell: also read each statement as a command line (rules.SHELL_SCRIPTS).
     snakemake: also the files declared by rules (rules.SNAKEMAKE_SCRIPTS).
+    multiline: strings may span lines (rules.MULTILINE_STRINGS).
     funcs: functions() of this script and the scripts it sources; a call to one scans its body with the call's
     arguments, and what the body writes counts for this script, also through calls in the body (depth: how deep,
     up to rules.CALL_DEPTH). lang: the R fallback's writes in those bodies."""
@@ -383,10 +392,10 @@ def generic_scan(code, v0=None, stmts=None, vars_only=False, writers=None, code_
     lang = []
     v = dict(v0 or {})
     ev, names, uses = [], set(), set()
-    stmts = statements(code) if stmts is None else stmts
+    stmts = statements(code, multiline) if stmts is None else stmts
     for st in stmts:
         before = v  # the variables before this statement: its own assignment is expanded with them, once
-        for m in (fcall.finditer(QUOTED.sub(blank, st)) if fcall and not FUNC_DEF.match(st) else ()):
+        for m in (fcall.finditer((QUOTED_ML if multiline else QUOTED).sub(blank, st)) if fcall and not FUNC_DEF.match(st) else ()):
             params, body = funcs[m.group(1)]
             if not touches_files(m.group(1), funcs, writers): continue  # most functions only compute
             args = [a for a in split_call(st, m.end())[0] if a.strip()]  # f(): no arguments
@@ -397,18 +406,18 @@ def generic_scan(code, v0=None, stmts=None, vars_only=False, writers=None, code_
                 if a is not None: vals[p] = evaluate(a, v)
                 else: unset.append((p, d))
             for p, d in unset: vals[p] = evaluate(d, vals) if d is not None else "*"
-            sub = generic_scan("", vals, stmts=body, writers=writers, code_in_strings=code_in_strings,
+            sub = generic_scan("", vals, stmts=body, writers=writers, code_in_strings=code_in_strings, multiline=multiline,
                                funcs={k: f for k, f in funcs.items() if k != m.group(1)} if depth + 1 < rules.CALL_DEPTH else None,
                                depth=depth + 1)
             ev += [(p, k, snippet(st, p)) for p, k, _ in sub["ev"]]
-            lang += [[p, snippet(st, p)] for p in parse_script("\n".join(body), vals)["writes"] + [w for w, _ in sub["lang"]]]
+            lang += [[p, snippet(st, p)] for p in parse_script("\n".join(body), vals, multiline=multiline)["writes"] + [w for w, _ in sub["lang"]]]
         for m in re.finditer(r"""["']([^"'\n]+)["']""", st):  # scripts referenced by name (source("x.R"), "python y.py")
             words = m.group(1).split()
             if words and words[-1].lower().endswith(SCRIPT_EXT): uses.add(os.path.basename(words[-1]))
         for m in re.finditer(r"^\s*(?:from\s+([\w.]+)\s+import|import\s+([\w.]+))", st):
             uses.add((m.group(1) or m.group(2)).split(".")[-1] + ".py")
         if not vars_only:
-            for cm in CALL_ANY.finditer(st if code_in_strings else QUOTED.sub(blank, st)):  # 'f("x.csv")' is text
+            for cm in CALL_ANY.finditer(st if code_in_strings else (QUOTED_ML if multiline else QUOTED).sub(blank, st)):  # 'f("x.csv")' is text
                 fn = cm.group(1)
                 # configured: wins over every guess below, builders included. Full name first (save.plots), then
                 # without its package or module (pkg::convert_all, converters.convert_all)
@@ -504,14 +513,15 @@ def file_arg(args, idx):
 
 ASG_RE = re.compile(r"^[ \t]*([A-Za-z_.][\w.$]*)[ \t]*(?:<-|=(?!=))[ \t]*(.+?)[ \t]*$", re.M)
 
-def parse_script(code, params=None, code_in_strings=False):
+def parse_script(code, params=None, code_in_strings=False, multiline=False):
     """-> dict(writes=[pattern], reads=[pattern], sources=[pattern]).
     Assignments and calls are processed in file order, so a reassigned outdir resolves correctly.
     code_in_strings: as in generic_scan, calls inside string literals count too."""
-    code = re.sub(r"(?m)^\s*#.*$", "", code)
+    code = (ML_LEX.sub(lambda m: "" if m.group()[0] == "#" else m.group(), code) if multiline  # a # inside a string stays
+            else re.sub(r"(?m)^\s*#.*$", "", code))
     v = dict(params or {})
     out = {"writes": [], "reads": [], "sources": []}
-    events = [(m.start(), 0, m) for m in ASG_RE.finditer(code)] + [(m.start(), 1, m) for m in CALL_RE.finditer(code if code_in_strings else QUOTED.sub(blank, code))]
+    events = [(m.start(), 0, m) for m in ASG_RE.finditer(code)] + [(m.start(), 1, m) for m in CALL_RE.finditer(code if code_in_strings else (QUOTED_ML if multiline else QUOTED).sub(blank, code))]
     for _, kind, m in sorted(events, key=lambda e: (e[0], e[1])):
         if kind == 0:
             if not CALL_RE.match(m.group(2)): v[m.group(1)] = evaluate(m.group(2), v)  # x <- readRDS(..) is not a path
@@ -665,9 +675,10 @@ def walk(roots, exclude, hidden=False, skip=()):
 def _parse1(s):
     """first pass over one script: own variables, script references, statements, R fallback"""
     src, params = read_code(s)
-    g = generic_scan(src, params, vars_only=True, shell=s.lower().endswith(rules.SHELL_SCRIPTS))
-    return {"params": params, "uses": sorted(g["uses"]), "vars": g["vars"], "stmts": g["stmts"], "funcs": functions(g["stmts"]),
-            "lang": parse_script(src, params, code_in_strings=s.lower().endswith(rules.CODE_IN_STRINGS))}
+    ml = s.lower().endswith(rules.MULTILINE_STRINGS)
+    g = generic_scan(src, params, vars_only=True, multiline=ml, shell=s.lower().endswith(rules.SHELL_SCRIPTS))
+    return {"params": params, "uses": sorted(g["uses"]), "vars": g["vars"], "stmts": g["stmts"], "funcs": functions(g["stmts"], ml),
+            "lang": parse_script(src, params, code_in_strings=s.lower().endswith(rules.CODE_IN_STRINGS), multiline=ml)}
 
 def _parse2(job):
     """second pass: evidence, with the variables inherited from source()d / imported scripts.
@@ -677,7 +688,7 @@ def _parse2(job):
     code, sl = read_code(s)[0], s.lower()
     scan = lambda v: generic_scan(code, v, stmts=stmts, writers=writers, code_in_strings=sl.endswith(rules.CODE_IN_STRINGS),
                                   shell=sl.endswith(rules.SHELL_SCRIPTS), snakemake=sl.endswith(rules.SNAKEMAKE_SCRIPTS),
-                                  funcs=funcs)
+                                  multiline=sl.endswith(rules.MULTILINE_STRINGS), funcs=funcs)
     # ponytail: n + 2 scans for n params (11 in a real Rmd: +0.3 s, cached after); pairs only via the all-* scan
     gs = [scan({**v0, **{k: "*" for k in ks}}) for ks in [[]] + [[k] for k in own] + ([own] if len(own) > 1 else [])]
     return ([list(e) for e in sorted({tuple(e) for i, g in enumerate(gs) for e in g["ev"] if not i or e[1] != "read"})],

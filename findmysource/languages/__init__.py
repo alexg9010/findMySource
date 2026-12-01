@@ -6,7 +6,7 @@ A module sets EXTENSIONS (lower case, matched as the end of the file name) and C
   format        paste(sep=), sprintf %s, glue {}   wrap     one argument, passed through
   list, glob    stands for the files it lists      apply    the function at these positions decides the direction
 Optional: NAMES (whole file names such as "snakefile"), NOTEBOOKS (rendered: stem-rule, chunk-folder),
-CODE_IN_STRINGS (calls inside strings count), SYNTAX ("shell": statements are also read as command lines;
+CODE_IN_STRINGS (calls inside strings count), MULTILINE_STRINGS (a quoted string may span lines), SYNTAX ("shell": statements are also read as command lines;
 "snakemake": that, and rules declare their files), EXAMPLES (checked by tests/test_rules.py).
 """
 from . import common, r, python, shell, snakemake, nextflow, make, julia, perl, matlab

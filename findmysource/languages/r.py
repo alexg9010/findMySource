@@ -1,6 +1,7 @@
 """R, R Markdown and Quarto."""
 EXTENSIONS = (".r", ".rmd", ".qmd")
 NOTEBOOKS = (".rmd", ".qmd")  # rendered by knitr/Quarto
+MULTILINE_STRINGS = True  # "first\nline." is one string (not in Python, Julia or MATLAB)
 # argument names that hold the file, whatever their position (the R fallback, parse_script)
 FILE_ARGS = ("file", "filename", "path", "con")
 CALLS = {

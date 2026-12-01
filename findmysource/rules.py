@@ -62,6 +62,8 @@ DIRECTION_EXAMPLES = [  # (call, direction): checked by tests/test_rules.py
     ("mapply(read_data, x = files)", "read"),  # the function comes first: nothing before it to free
     ("lapply(files, FUN = show, readRDS)", "mention"),  # a named FUN wins; readRDS goes to show() through ...
 ]
+# languages whose ordinary strings may span lines ("first\nline."): MULTILINE_STRINGS in languages/
+MULTILINE_STRINGS = L.extensions(when=lambda x: getattr(x, "MULTILINE_STRINGS", False))
 STRING_EXAMPLES = [  # same format as the evidence examples: a call inside a string is text, except in shell scripts
     {"why": "a call written inside a string is text in R and Python",
      "files": {"a.R": "example <- 'saveRDS(x, \"out/a.rds\")'\n", "b.py": "doc = 'df.to_csv(\"out/b.csv\")'\n",
@@ -95,6 +97,18 @@ STRING_EXAMPLES = [  # same format as the evidence examples: a call inside a str
      "files": {"fms.json": '{"write_functions": {"convert_all": 0}}',
                "w.R": "example <- 'convert_all(\"figs\")'\nconvert_all(\"plots\")\n", "figs/a.png": "", "plots/b.png": ""},
      "links": {"figs/a.png": "", "plots/b.png": "w.R write-glob"}},
+    {"why": "an R string can span lines: its closing quote does not open a new string",
+     "files": {"a.R": "note <- \"first\nline.\"; saveRDS(x, \"out/a.rds\")\n", "out/a.rds": ""},
+     "links": {"out/a.rds": "a.R write"}},
+    {"why": "a line inside an R string that starts with # is not a comment",
+     "files": {"a.R": "x <- \"start\n# end\"; pdf(\"out/a.pdf\")\n", "out/a.pdf": ""},
+     "links": {"out/a.pdf": "a.R lang-write"}},
+    {"why": "an R string can continue on the next line after a backslash",
+     "files": {"a.R": "note <- \"first\\\nline.\"\nsaveRDS(x, \"out/a.rds\")\n", "out/a.rds": ""},
+     "links": {"out/a.rds": "a.R write"}},
+    {"why": "a call in an R string that spans lines is text too",
+     "files": {"b.R": "msg <- 'first\nsaveRDS(x, \"out/b.rds\")'\n", "out/b.rds": ""},
+     "links": {"out/b.rds": ""}},
     {"why": "a shell script runs code from strings",
      "files": {"run.sh": "python -c \"df.to_csv('out/c.csv')\"\n", "out/c.csv": ""},
      "links": {"out/c.csv": "run.sh write"}},
