@@ -37,6 +37,19 @@ and examples:
 in a rule becomes an example first. The examples also record known, accepted behaviour, so a change to
 it is deliberate.
 
+### Precision on a real project
+
+The order of `rules.EVIDENCE` decides which script wins when several have evidence for one file. Check it
+against outputs of a real project checked by hand:
+
+```bash
+python tests/precision.py sample path/to/.fms/manifest.tsv labels.tsv   # 10 outputs per evidence kind
+# fill in `correct` (y/n/?) by reading the code; keep labels.tsv out of this repository
+python tests/precision.py score path/to/.fms/manifest.tsv labels.tsv    # precision per kind
+```
+
+Score again after a matching change: rows whose source changed are listed for checking again.
+
 ### Invariants
 
 `tests/test_invariants.py` checks, on both examples, a 2,000-file synthetic project and a small project

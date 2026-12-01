@@ -7,6 +7,9 @@ a patch bump (0.x.y) covers everything else, new features included.
 
 ## Unreleased
 
+- When scripts compete for one file, a known R write function (`lang-write`) and a file in a knitted report's
+  `_files/` folder (`chunk-folder`) now win over a wildcard write: measured on hand-checked outputs (#39), they were
+  right more often.
 - A path mentioned with wildcards and nothing literal but its extensions (`*/*.txt.gz`) no longer links
   every such file in the project to the script.
 - Shell command lines (shell scripts, Snakemake `shell:`, Makefiles): redirections (`> out.txt`), output flags
