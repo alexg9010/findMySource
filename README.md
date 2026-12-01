@@ -214,6 +214,9 @@ record how an output was made.
    `Path(...)`, the `/` operator, `paste0()` and `sprintf()`.
    - Variables are followed in script order.
    - A script inherits the variables of files it `source()`s or imports, such as `config.py` or `utils.R`.
+   - In R, a call of a function defined in the script or a sourced file (`run_qc(x, "results/qc")`) is followed
+     into the function's body with the call's arguments, when the body reads or writes something: what it
+     writes counts for the calling script, up to three calls deep.
    - Parts that can only be known at run time, such as a loop variable, become wildcards:
      `f"{FIGURES}/hist_{feature}.svg"` becomes `figures/hist_*.svg`.
    - A directory listing stands for the files it lists: `list.files("res", pattern = "\\.tsv$")`,
