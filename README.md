@@ -135,8 +135,8 @@ fms scripts/02_model.Rmd   # what does this script write and read
 fms figures                # which outputs in this folder are possibly stale (exit code 1 if any),
                            # then every output in it with its script
 fms .                      # ... in the whole project
-fms -i                     # pick a path in fzf, with these answers as preview; without fzf
-                           # a prompt with tab completion of paths (not on Windows)
+fms -i                     # pick a path, with these answers as preview (in fzf if installed;
+                           # on Windows a prompt with these answers instead)
 ```
 
 ```
@@ -154,7 +154,8 @@ upstream:
         data/raw/samples.xlsx  (raw input)
 ```
 
-`fms -i` with [fzf](https://github.com/junegunn/fzf) installed: type to filter, the preview shows the answer, Enter prints it.
+`fms -i`: type to filter, up/down to move, the preview shows the answer, Enter prints it, Esc quits. It uses
+[fzf](https://github.com/junegunn/fzf) if installed (shown here), else a built-in picker that looks much the same.
 
 <img src="docs/img/fms-i.gif" alt="fms -i in a terminal: typing pca previews where figures/qc/pca.png came from and its upstream chain; typing 02_model previews what scripts/02_model.Rmd writes and reads; picking figures/ prints its possibly stale output and every output in it with its script">
 

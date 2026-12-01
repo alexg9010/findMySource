@@ -44,6 +44,19 @@ def test_complete():
     assert complete(c, "x") == []
 
 
+def test_pick():
+    sys.path.insert(0, REPO)
+    from findmysource.cli import pick
+    items = [".", "figures/", "figures/qc/pca.png", "figures/umap.pdf", "scripts/a.R"]
+    run = lambda keys: pick(items, lambda p: f"about {p}\n" + "x" * 200, iter(keys).__next__, screen.append, 80, 10)
+    screen = []
+    assert run(["fig", "\x1b[B", "\r"]) == "figures/qc/pca.png"       # filter, down, Enter
+    assert "about figures/qc/pca.png" in screen[-1] and "3/5" in screen[-1]
+    assert run(["fig", "u", "\x7f", "\x7f", " pdf", "\r"]) == "figures/umap.pdf"  # backspace, two words
+    assert run(["zzz", "\r"]) is None and run(["\x1b"]) is None        # no match, Esc
+    assert run(["\x0e", "\x0e", "\x10", "\r"]) == "figures/"           # Ctrl-N, Ctrl-N, Ctrl-P
+
+
 def test_interactive():
     d = os.path.join(tempfile.mkdtemp(), "rp")
     shutil.copytree(os.path.join(REPO, "examples", "r-project"), d)

@@ -7,8 +7,9 @@ a patch bump (0.x.y) covers everything else, new features included.
 
 ## Unreleased
 
-- `fms -i` lets you pick a scanned file, script or folder in [fzf](https://github.com/junegunn/fzf), with its `fms`
-  answer as preview; without fzf it opens a prompt with tab completion of the paths in the last scan.
+- `fms -i` lets you pick a scanned file, script or folder, with its `fms` answer as preview, in
+  [fzf](https://github.com/junegunn/fzf) if installed, else in a built-in picker. On Windows, and without a terminal,
+  it opens a prompt instead, with tab completion of the scanned paths where readline exists.
 - `fms <folder>` lists every output under the folder with its script, after the possibly stale ones.
 - Shell command lines (shell scripts, Snakemake `shell:`, Makefiles): redirections (`> out.txt`), output flags
   (`curl -o`, `wget -O`, `--output=`) and `tee` are writes, `< in.txt` a read, and `$VAR` is expanded.

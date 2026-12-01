@@ -1044,15 +1044,45 @@ def complete(cands, text):
     return sorted({c[:c.find("/", len(text)) + 1 or None] for c in cands if c.startswith(text)})
 
 
+def pick(items, preview, read, write, cols=100, rows=30):
+    """a small fzf: typing filters the items (each word a substring), up/down (or Ctrl-P/N) moves, Enter picks,
+    Esc quits; preview(item) is shown on the right. read() returns the next keys, write() draws. Returns the item."""
+    q, sel, cache, lw = "", 0, {}, max(20, cols * 2 // 5)
+    pw = max(10, cols - lw - 3)  # preview width
+    while True:
+        hits = [x for x in items if all(w in x.lower() for w in q.lower().split())]
+        sel = max(0, min(sel, len(hits) - 1)); top = max(0, sel - (rows - 3))
+        cur = hits[sel] if hits else None
+        if cur is not None and cur not in cache:
+            cache[cur] = [l[i:i + pw] for l in preview(cur).splitlines() for i in range(0, max(len(l), 1), pw)]
+        left = [f"fms> {q}", f"  {len(hits)}/{len(items)}"] + [
+            ("\x1b[7m" if i == sel else "") + (("> " if i == sel else "  ") + x)[:lw].ljust(lw) + "\x1b[0m"
+            for i, x in enumerate(hits[top:top + rows - 2], top)]
+        right = cache.get(cur, [])
+        write("".join(f"\x1b[{r + 1};1H\x1b[2K" + (left[r] if r < len(left) else "") + f"\x1b[{r + 1};{lw + 2}H\x1b[2m│\x1b[0m "
+                      + (right[r] if r < len(right) else "") for r in range(rows)) + f"\x1b[1;{6 + len(q)}H")
+        k = read()
+        if k in ("\r", "\n"): return cur
+        if k in ("", "\x1b", "\x03", "\x04"): return None  # EOF, Esc, Ctrl-C, Ctrl-D
+        if k in ("\x1b[A", "\x10"): sel -= 1
+        elif k in ("\x1b[B", "\x0e"): sel += 1
+        elif k in ("\x7f", "\x08"): q, sel = q[:-1], 0
+        elif k == "\x15": q, sel = "", 0  # Ctrl-U
+        elif k.isprintable(): q, sel = q + k, 0
+
+
 def interactive(a):
-    """fms -i: pick the outputs, scripts and folders of the last scan in fzf, with the fms answer as preview, if fzf
-    is installed and this is a terminal; else ask about one path after another, with tab completion (none on
-    Windows, which has no readline), starting with what is possibly stale here."""
+    """fms -i: pick the outputs, scripts and folders of the last scan, with the fms answer as preview: in fzf if it
+    is installed, else in pick(). Without a terminal, and on Windows (no termios), ask about one path after
+    another, with tab completion where there is readline, starting with what is possibly stale here."""
     import contextlib, io, shutil
+    try: import termios, tty
+    except ImportError: termios = None
     root = find_root(".", a.out)
     fzf = shutil.which("fzf") if sys.stdin.isatty() else None
+    picker = fzf or (sys.stdin.isatty() and sys.stdout.isatty() and termios)
     a.path = "."
-    with contextlib.redirect_stdout(io.StringIO()) if fzf else contextlib.ExitStack():
+    with contextlib.redirect_stdout(io.StringIO()) if picker else contextlib.ExitStack():
         r = query(a)  # also scans first if there is no report yet
     if isinstance(r, str): return r
     with open(os.path.join(a.out, "manifest.tsv")) as fh:
@@ -1065,8 +1095,23 @@ def interactive(a):
         me = " ".join(shlex.quote(x) for x in [sys.executable, "-m", "findmysource", "--out", a.out])
         p = subprocess.run([fzf, "--prompt", "fms> ", "--preview", me + " {}", "--preview-window", "right:60%:wrap"],
                            input="\n".join(["."] + sorted(cands)), stdout=subprocess.PIPE, universal_newlines=True)
-        if not p.stdout.strip(): return 0  # Esc
-        a.path = p.stdout.strip(); r = query(a)  # the answer stays in the terminal
+        a.path = p.stdout.strip()
+    elif picker:
+        def preview(p):
+            a.path = p
+            with contextlib.redirect_stdout(io.StringIO()) as buf: r = query(a)
+            return buf.getvalue() + (r if isinstance(r, str) else "")
+        fd, size, old = sys.stdin.fileno(), shutil.get_terminal_size(), termios.tcgetattr(sys.stdin.fileno())
+        draw = lambda s: (sys.stdout.write(s), sys.stdout.flush())
+        try:
+            tty.setraw(fd); draw("\x1b[?1049h")  # raw keys, alternate screen
+            a.path = pick(["."] + sorted(cands), preview, lambda: os.read(fd, 64).decode(errors="replace"), draw,
+                          size.columns, size.lines)
+        finally:
+            draw("\x1b[?1049l"); termios.tcsetattr(fd, termios.TCSADRAIN, old)
+    if picker:
+        if not a.path: return 0  # Esc
+        r = query(a)  # the answer stays in the terminal
         return r if isinstance(r, str) else 0
     try:
         import readline
