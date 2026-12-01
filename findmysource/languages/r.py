@@ -47,4 +47,30 @@ EXAMPLES = [  # same format as the evidence examples
                "report.R": 'source("config.R")\nwrite_report(x, file.path(params$out, "table.csv"))\n',
                "results/fixed/table.csv": "", "results/other/table.csv": ""},
      "links": {"results/fixed/table.csv": "report.R write", "results/other/table.csv": ""}},
+    {"why": "a function from a sourced script writes where its caller says: the caller made the files",
+     "files": {"helpers.R": 'run_overlap <- function(panel, prefix, out_dir = "results/overlap") {\n'
+                            '  pdf(file.path(out_dir, paste0(prefix, "_plots.pdf")))\n  dev.off()\n'
+                            '  saveRDS(panel, file.path(out_dir, paste0(prefix, ".RDS")))\n}\n',
+               "analysis.R": 'source("helpers.R")\nrun_overlap(a, "batch1")\nrun_overlap(b, prefix = "batch2")\n',
+               "results/overlap/batch1_plots.pdf": "", "results/overlap/batch1.RDS": "",
+               "results/overlap/batch2_plots.pdf": ""},
+     "links": {"results/overlap/batch1_plots.pdf": "analysis.R lang-write", "results/overlap/batch1.RDS": "analysis.R write",
+               "results/overlap/batch2_plots.pdf": "analysis.R lang-write"}},
+    {"why": "... also when that function writes through another function of the helper",
+     "files": {"helpers.R": 'run_all <- function(x, out_dir, prefix) {\n  emit(x, file.path(out_dir, paste0(prefix, ".RDS")))\n}\n'
+                            'emit <- function(obj, path) {\n  saveRDS(obj, path)\n}\n',
+               "analysis.R": 'source("helpers.R")\nrun_all(a, "results", "batch1")\n',
+               "results/batch1.RDS": ""},
+     "links": {"results/batch1.RDS": "analysis.R write"}},
+    {"why": "a sourced function is followed also when its { is on the next line, it writes with write.fst(), "
+            "is called without arguments, or a default uses a later parameter",
+     "files": {"helpers.R": 'keep <- function(x, path)\n{\n  emit(x, path)\n}\n'
+                            'emit <- function(x, p) write.fst(x, p)\n'
+                            'defaults <- function(path = "results/d.rds") saveRDS(1, path)\n'
+                            'later <- function(path = file.path(dir, "l.rds"), dir = "old") saveRDS(1, path)\n',
+               "analysis.R": 'source("helpers.R")\ndir <- "elsewhere"\nkeep(a, "results/k.fst")\ndefaults()\n'
+                             'later(dir = "results")\n',
+               "results/k.fst": "", "results/d.rds": "", "results/l.rds": ""},
+     "links": {"results/k.fst": "analysis.R write", "results/d.rds": "analysis.R write",
+               "results/l.rds": "analysis.R write"}},
 ]

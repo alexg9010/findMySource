@@ -7,6 +7,9 @@ a patch bump (0.x.y) covers everything else, new features included.
 
 ## Unreleased
 
+- R: a call of a function from the same script or a sourced helper is followed into the function with the
+  call's arguments, so files written inside helper functions are linked to the script that calls them, not to the
+  helper.
 - When scripts compete for one file, a known R write function (`lang-write`) and a file in a knitted report's
   `_files/` folder (`chunk-folder`) now win over a wildcard write: measured on hand-checked outputs (#39), they were
   right more often.

@@ -219,3 +219,8 @@ ARBITRATION_EXAMPLES = [  # same format as the evidence examples
 # an output is "possibly stale" when its script was edited more than this after it was written
 # (edits within the hour are usually "ran it, then fixed a comment"). The report gets it from the scan data.
 STALE_SECONDS = 3600
+
+# ---------- the project's own functions ----------
+# a call of a function defined in the script or a sourced one is followed into its body with the call's arguments,
+# also calls inside that body, up to this many calls deep (examples in languages/r.py)
+CALL_DEPTH = 3
